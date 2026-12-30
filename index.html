@@ -33,7 +33,6 @@
         }
     </script>
     <style>
-        /* Ergonomía táctil y zonas seguras en iPhone (Dynamic Island / barra inferior) */
         html {
             -webkit-tap-highlight-color: transparent;
             -webkit-text-size-adjust: 100%;
@@ -51,7 +50,6 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
-        /* Evita el zoom automático de iOS al pulsar campos de texto */
         @media (max-width: 640px) {
             input[type="text"],
             input[type="number"],
@@ -65,7 +63,68 @@
 
     <!-- Contenedor de notificaciones Toast -->
     <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md w-[calc(100%-2rem)] sm:w-auto pointer-events-none" style="bottom: max(1rem, env(safe-area-inset-bottom));"></div>
-<!-- ... existing code ... -->
+
+    <!-- Input oculto para importar JSON -->
+    <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+
+    <main class="max-w-7xl mx-auto">
+
+        <!-- Cabecera principal -->
+        <header class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-6 mb-5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                        📚 Mi Biblioteca — TBR y Sagas
+                    </h1>
+                    <p class="mt-1 text-xs sm:text-sm text-slate-500">
+                        Tu gestor personal de lecturas sincronizado entre TBR y sagas.
+                    </p>
+                </div>
+
+                <!-- Botones de exportación / importación / reinicio -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        id="exportJsonBtn"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                        ⬇️ Exportar JSON
+                    </button>
+                    <button
+                        id="importJsonBtn"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                        ⬆️ Importar JSON
+                    </button>
+                    <button
+                        id="exportCsvBtn"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                        📊 Exportar CSV
+                    </button>
+                    <button
+                        id="resetTriggerBtn"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-500 bg-white border border-slate-200 rounded-xl hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors cursor-pointer"
+                    >
+                        🔄 Reiniciar
+                    </button>
+                    <div id="resetConfirmBox" class="hidden items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
+                        <span class="text-xs font-semibold text-rose-800">¿Restaurar backup?</span>
+                        <button id="confirmResetBtn" type="button" class="px-2 py-0.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 cursor-pointer">Sí</button>
+                        <button id="cancelResetBtn" type="button" class="px-2 py-0.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 cursor-pointer">No</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resumen global -->
+            <div id="globalStatsContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
+                <!-- Generado dinámicamente -->
+            </div>
+        </header>
+
         <!-- Barra de pestañas + botón "+ Nueva lista" -->
         <nav aria-label="Listas de lectura" class="mb-5">
             <div id="mainTabsContainer" class="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center gap-1.5 p-2 bg-slate-200/70 rounded-2xl">
@@ -75,7 +134,469 @@
 
         <!-- Contenido dinámico de la pestaña activa -->
         <section id="tabContent" aria-live="polite"></section>
-<!-- ... existing code ... -->
+
+    </main>
+
+    <!-- MODAL: AÑADIR / EDITAR LIBRO -->
+    <div id="bookModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+                <h2 id="bookModalTitle" class="text-base font-bold text-slate-900">+ Añadir libro</h2>
+                <button id="closeBookModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Cerrar">✕</button>
+            </div>
+            <form id="bookForm" class="p-5 space-y-4">
+                <input type="hidden" id="bookEditMode" value="add" />
+                <input type="hidden" id="bookEditId" value="" />
+                <input type="hidden" id="bookEditSourceList" value="tbr" />
+
+                <!-- Lista destino -->
+                <div id="bookTargetListWrapper">
+                    <label for="bookTargetList" class="block text-xs font-semibold text-slate-700 mb-1">Lista destino</label>
+                    <select id="bookTargetList" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+                </div>
+
+                <!-- Título + búsqueda en Open Library -->
+                <div>
+                    <label for="bookTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Título *</label>
+                    <div class="flex gap-2">
+                        <input id="bookTitleInput" type="text" required placeholder="Ej. El nombre del viento" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                        <button id="searchOpenLibraryBtn" type="button" class="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-300 rounded-xl hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap">
+                            🔍 Buscar
+                        </button>
+                    </div>
+                    <div id="openLibraryResults" class="hidden mt-2 border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-40 overflow-y-auto bg-slate-50 text-xs"></div>
+                </div>
+
+                <!-- Autor y Páginas -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="bookAuthorInput" class="block text-xs font-semibold text-slate-700 mb-1">Autor *</label>
+                        <input id="bookAuthorInput" type="text" required placeholder="Ej. Patrick Rothfuss" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                    <div>
+                        <label for="bookPagesInput" class="block text-xs font-semibold text-slate-700 mb-1">Páginas</label>
+                        <input id="bookPagesInput" type="text" placeholder="Ej. 650 o ~500" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                </div>
+
+                <!-- Goodreads y Saga/Sub-saga -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="bookGoodreadsInput" class="block text-xs font-semibold text-slate-700 mb-1">Goodreads</label>
+                        <input id="bookGoodreadsInput" type="text" placeholder="Ej. 4,52" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                    <div>
+                        <label id="bookSeriesLabel" for="bookSeriesInput" class="block text-xs font-semibold text-slate-700 mb-1">Saga / Trilogía</label>
+                        <input id="bookSeriesInput" type="text" placeholder="Ej. Independiente" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                </div>
+
+                <!-- Personalización de color de la etiqueta Saga / Sub-saga -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-slate-700">🎨 Color de la etiqueta Saga / Sub-saga</span>
+                        <button id="resetBadgeColorBtn" type="button" class="text-[11px] font-medium text-slate-500 hover:text-slate-800 underline cursor-pointer">
+                            Restablecer color
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                <span>Fondo</span>
+                                <input id="badgeBgColorInput" type="color" value="#E2E8F0" class="w-7 h-7 rounded cursor-pointer border border-slate-300 bg-white p-0.5" />
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                <span>Fuente</span>
+                                <input id="badgeTextColorInput" type="color" value="#1E293B" class="w-7 h-7 rounded cursor-pointer border border-slate-300 bg-white p-0.5" />
+                            </label>
+                        </div>
+                        <span id="badgeColorPreview" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-black/10">
+                            Vista previa
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Campos específicos de TBR -->
+                <div id="tbrOnlyFields">
+                    <label for="bookPriorityInput" class="block text-xs font-semibold text-slate-700 mb-1">Prioridad de lectura</label>
+                    <select id="bookPriorityInput" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                        <option value="alta">Alta (Azul)</option>
+                        <option value="media">Media (Morado)</option>
+                        <option value="baja" selected>Baja (Gris)</option>
+                        <option value="pausa">En pausa (Naranja)</option>
+                    </select>
+                </div>
+
+                <!-- Campos específicos de Saga -->
+                <div id="sagaOnlyFields" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label for="bookOrderInput" class="block text-xs font-semibold text-slate-700 mb-1">Orden (#)</label>
+                        <input id="bookOrderInput" type="number" step="any" placeholder="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                    <div>
+                        <label for="bookStatusInput" class="block text-xs font-semibold text-slate-700 mb-1">Estado</label>
+                        <select id="bookStatusInput" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                            <option value="no_leido">No leído</option>
+                            <option value="leido">Leído</option>
+                            <option value="dropped">Dropped</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="bookTagInput" class="block text-xs font-semibold text-slate-700 mb-1">Etiqueta extra</label>
+                        <input id="bookTagInput" type="text" placeholder="Ej. Solo inglés" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button id="cancelBookModalBtn" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-xl hover:bg-slate-800 cursor-pointer">
+                        Guardar libro
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: CREAR / EDITAR LISTA -->
+    <div id="listModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                <h2 id="listModalTitle" class="text-base font-bold text-slate-900">+ Nueva lista</h2>
+                <button id="closeListModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Cerrar">✕</button>
+            </div>
+            <form id="listForm" class="p-5 space-y-4">
+                <input type="hidden" id="listEditMode" value="add" />
+                <input type="hidden" id="listEditId" value="" />
+
+                <div class="grid grid-cols-4 gap-3">
+                    <div class="col-span-1">
+                        <label for="listIconInput" class="block text-xs font-semibold text-slate-700 mb-1">Icono</label>
+                        <input id="listIconInput" type="text" value="📖" maxlength="4" class="w-full text-center rounded-xl border border-slate-300 px-2 py-2 text-base focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                    <div class="col-span-3">
+                        <label for="listShortNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Nombre en pestaña *</label>
+                        <input id="listShortNameInput" type="text" required placeholder="Ej. Primera Ley" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                    </div>
+                </div>
+
+                <div>
+                    <label for="listTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Título completo *</label>
+                    <input id="listTitleInput" type="text" required placeholder="Ej. El mundo de La Primera Ley" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                </div>
+
+                <div>
+                    <label for="listAuthorInput" class="block text-xs font-semibold text-slate-700 mb-1">Autor principal</label>
+                    <input id="listAuthorInput" type="text" placeholder="Ej. Joe Abercrombie" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+                </div>
+
+                <!-- Color de la lista y su etiqueta -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <span class="block text-xs font-semibold text-slate-700">🎨 Color de la lista / etiqueta</span>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                <span>Acento</span>
+                                <input id="listColorInput" type="color" value="#3B82F6" class="w-7 h-7 rounded cursor-pointer border border-slate-300 bg-white p-0.5" />
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                <span>Fondo</span>
+                                <input id="listBadgeBgInput" type="color" value="#DBEAFE" class="w-7 h-7 rounded cursor-pointer border border-slate-300 bg-white p-0.5" />
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                <span>Fuente</span>
+                                <input id="listBadgeTextInput" type="color" value="#1E40AF" class="w-7 h-7 rounded cursor-pointer border border-slate-300 bg-white p-0.5" />
+                            </label>
+                        </div>
+                        <span id="listBadgePreview" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-black/10">
+                            Etiqueta
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <div>
+                        <button id="triggerDeleteListBtn" type="button" class="hidden px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 cursor-pointer">
+                            🗑️ Eliminar lista
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="cancelListModalBtn" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer">
+                            Cancelar
+                        </button>
+                        <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-xl hover:bg-slate-800 cursor-pointer">
+                            Guardar lista
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =========================================================================
+         * 1. CONFIGURACIÓN DE PRIORIDADES Y PALETA DE COLORES POR SAGA
+         * =========================================================================
+         */
+        const TBR_PRIORITIES = {
+            alta: {
+                key: 'alta',
+                label: 'Alta',
+                rank: 1,
+                dot: '#2563EB',
+                rowBg: '#EFF6FF',
+                borderLeft: '#2563EB',
+                rowText: '#1E3A8A',
+                subText: '#1D4ED8',
+                pillBg: '#DBEAFE',
+                pillText: '#1E40AF',
+                pillBorder: '#93C5FD'
+            },
+            media: {
+                key: 'media',
+                label: 'Media',
+                rank: 2,
+                dot: '#9333EA',
+                rowBg: '#FAF5FF',
+                borderLeft: '#9333EA',
+                rowText: '#581C87',
+                subText: '#7E22CE',
+                pillBg: '#F3E8FF',
+                pillText: '#6B21A8',
+                pillBorder: '#D8B4FE'
+            },
+            baja: {
+                key: 'baja',
+                label: 'Baja',
+                rank: 3,
+                dot: '#6B7280',
+                rowBg: '#F9FAFB',
+                borderLeft: '#9CA3AF',
+                rowText: '#1F2937',
+                subText: '#4B5563',
+                pillBg: '#F3F4F6',
+                pillText: '#374151',
+                pillBorder: '#D1D5DB'
+            },
+            pausa: {
+                key: 'pausa',
+                label: 'En pausa',
+                rank: 4,
+                dot: '#EA580C',
+                rowBg: '#FFF7ED',
+                borderLeft: '#EA580C',
+                rowText: '#7C2D12',
+                subText: '#9A3412',
+                pillBg: '#FED7AA',
+                pillText: '#9A3412',
+                pillBorder: '#FDBA74'
+            }
+        };
+
+        const DEFAULT_BADGE_COLORS = {
+            'Malaz': { bg: '#FEE2E2', text: '#991B1B' },
+            'El Vatídico': { bg: '#E0E7FF', text: '#3730A3' },
+            'Leyes del Mar': { bg: '#E0F2FE', text: '#075985' },
+            'El Profeta Blanco': { bg: '#EDE9FE', text: '#5B21B6' },
+            'Crónicas de los Salvajes': { bg: '#FEF3C7', text: '#92400E' },
+            'El Bufón y el Asesino': { bg: '#FFE4E6', text: '#9F1239' },
+            'Cosmere': { bg: '#E0E7FF', text: '#3730A3' },
+            'Elantris': { bg: '#FEF9C3', text: '#854D0E' },
+            'Nacidos de la Bruma Era 1': { bg: '#E2E8F0', text: '#1E293B' },
+            'Nacidos de la Bruma Era 2': { bg: '#CCFBF1', text: '#115E59' },
+            'El aliento de los dioses': { bg: '#FCE7F3', text: '#9D174D' },
+            'El Archivo de las Tormentas': { bg: '#DBEAFE', text: '#1E40AF' },
+            'Arcanum Ilimitado': { bg: '#F3E8FF', text: '#6B21A8' },
+            'Proyectos Secretos': { bg: '#ECFCCB', text: '#3F6212' },
+            'Carl el mazmorrero': { bg: '#FEF08A', text: '#713F12' },
+            'The Echoes Saga': { bg: '#DCFCE7', text: '#166534' },
+            'The Ranger Archives': { bg: '#D1FAE5', text: '#065F46' },
+            'A Time of Dragons': { bg: '#FFEDD5', text: '#9A3412' },
+            'Dune': { bg: '#FEF3C7', text: '#92400E' },
+            'Saga Original': { bg: '#FEF3C7', text: '#92400E' },
+            'Secuelas': { bg: '#FFEDD5', text: '#9A3412' },
+            'Preludio a Dune': { bg: '#E0F2FE', text: '#0369A1' },
+            'Leyendas de Dune': { bg: '#F3E8FF', text: '#6B21A8' },
+            'Saga principal': { bg: '#FFE4E6', text: '#9F1239' },
+            'Precuela': { bg: '#E0E7FF', text: '#3730A3' },
+            'Historia Targaryen': { bg: '#f2c9e1', text: '#510606' },
+            'Enciclopedia': { bg: '#F1F5F9', text: '#334155' },
+            'Amanecer Rojo': { bg: '#FEE2E2', text: '#991B1B' },
+            'Trilogía Original': { bg: '#FEE2E2', text: '#991B1B' },
+            'Segunda Era': { bg: '#FCE7F3', text: '#9D174D' },
+            'El Devorador de Soles': { bg: '#FEF3C7', text: '#B45309' },
+            'The Witcher': { bg: '#E2E8F0', text: '#334155' },
+            'Relatos': { bg: '#CCFBF1', text: '#115E59' },
+            'La Primera Ley': { bg: '#FEE2E2', text: '#7F1D1D' },
+            'Jerarquía': { bg: '#FFEDD5', text: '#9A3412' },
+            'Final Fantasy VII': { bg: '#CFFAFE', text: '#155E75' },
+            'Independiente': { bg: '#F1F5F9', text: '#475569' }
+        };
+
+        const FALLBACK_PALETTE = [
+            { bg: '#DBEAFE', text: '#1E40AF' },
+            { bg: '#FCE7F3', text: '#9D174D' },
+            { bg: '#DCFCE7', text: '#166534' },
+            { bg: '#FEF3C7', text: '#92400E' },
+            { bg: '#EDE9FE', text: '#5B21B6' },
+            { bg: '#CFFAFE', text: '#155E75' },
+            { bg: '#FFE4E6', text: '#9F1239' },
+            { bg: '#ECFCCB', text: '#3F6212' }
+        ];
+
+        /**
+         * =========================================================================
+         * 2. DATOS INICIALES (CON TU ÚLTIMO BACKUP v5 PRECARGADO)
+         * =========================================================================
+         */
+        function createDefaultTbrBooks() {
+            return [
+                { id: 'tbr-malaz-1', title: 'Los jardines de la luna', series: 'Malaz', author: 'Steven Erikson', pages: '776', pagesNum: 776, goodreads: '3,93', priority: 'alta', sagaKey: 'malaz', sagaBookId: 'malaz-1' },
+                { id: 'tbr-vetulus-4', title: 'Las naves de la magia', series: 'Leyes del Mar', author: 'Robin Hobb', pages: '704', pagesNum: 704, goodreads: '4,23', priority: 'alta', sagaKey: 'vetulus', sagaBookId: 'vetulus-4' },
+                { id: 'tbr-cosmere-21', title: 'Islas de Acuaoscura (2025)', series: 'Cosmere', author: 'Brandon Sanderson', pages: '560', pagesNum: 560, goodreads: '4,27', priority: 'media', sagaKey: 'cosmere', sagaBookId: 'cosmere-21' },
+                { id: 'tbr-carl-3', title: 'El libro de cocina del anarquista de las mazmorras (#3)', series: 'Carl el mazmorrero', author: 'Matt Dinniman', pages: '544', pagesNum: 544, goodreads: '4,36', priority: 'media', sagaKey: 'carl', sagaBookId: 'carl-3' },
+                { id: 'tbr-ind-1', title: 'La mejor venganza', series: 'La Primera Ley', author: 'Joe Abercrombie', pages: '928', pagesNum: 928, goodreads: '4,24', priority: 'baja', sagaKey: null, sagaBookId: null },
+                { id: 'tbr-ind-2', title: 'La voluntad de muchos', series: 'Jerarquía', author: 'James Islington', pages: '784', pagesNum: 784, goodreads: '4,62', priority: 'pausa', sagaKey: null, sagaBookId: null },
+                { id: 'tbr-ind-3', title: 'La fuerza de unos pocos', series: 'Jerarquía', author: 'James Islington', pages: '896', pagesNum: 896, goodreads: '4,63', priority: 'pausa', sagaKey: null, sagaBookId: null },
+                { id: 'tbr-ind-4', title: 'Catábasis', series: 'Independiente', author: 'R. F. Kuang', pages: '648', pagesNum: 648, goodreads: '3,85', priority: 'baja', sagaKey: null, sagaBookId: null },
+                { id: 'tbr-ind-5', title: 'Final Fantasy VII Remake: Traces of Two Pasts', series: 'Final Fantasy VII', author: 'Kazushige Nojima', pages: '384', pagesNum: 384, goodreads: '4,15', priority: 'baja', sagaKey: null, sagaBookId: null },
+                { id: 'tbr-cosmere-22', title: 'Los fuegos de diciembre (2026)', series: 'Cosmere', author: 'Brandon Sanderson', pages: '480', pagesNum: 480, goodreads: '4,40', priority: 'media', sagaKey: 'cosmere', sagaBookId: 'cosmere-22' },
+                { id: 'tbr-dune-4', title: 'Dios Emperador de Dune', series: 'Dune', author: 'Frank Herbert', pages: '560', pagesNum: 560, goodreads: '3,89', priority: 'baja', sagaKey: 'dune', sagaBookId: 'dune-4' },
+                { id: 'tbr-witcher-9', title: 'Crossroads of Ravens', series: 'The Witcher', author: 'Andrzej Sapkowski', pages: '400', pagesNum: 400, goodreads: '4,02', priority: 'baja', sagaKey: 'witcher', sagaBookId: 'witcher-9' },
+                { id: 'tbr-witcher-8', title: 'Estación de tormentas', series: 'The Witcher', author: 'Andrzej Sapkowski', pages: '400', pagesNum: 400, goodreads: '3,99', priority: 'baja', sagaKey: 'witcher', sagaBookId: 'witcher-8' },
+                { id: 'tbr-suneater-1', title: 'El imperio del silencio', series: 'El Devorador de Soles', author: 'Christopher Ruocchio', pages: '768', pagesNum: 768, goodreads: '4,02', priority: 'baja', sagaKey: 'suneater', sagaBookId: 'suneater-1' },
+                { id: 'tbr-amanecer-1', title: 'Amanecer Rojo', series: 'Amanecer Rojo', author: 'Pierce Brown', pages: '544', pagesNum: 544, goodreads: '4,26', priority: 'media', sagaKey: 'amanecer', sagaBookId: 'amanecer-1' },
+                { id: 'tbr-verda-1', title: 'Rise of the Ranger', series: 'The Echoes Saga', author: 'Philip C. Quaintrell', pages: '528', pagesNum: 528, goodreads: '4,14', priority: 'media', sagaKey: 'verda', sagaBookId: 'verda-1' }
+            ];
+        }
+
+        function createDefaultSagas() {
+            return [
+                {
+                    id: 'malaz',
+                    shortName: 'Malaz',
+                    icon: '⚔️',
+                    title: 'Malaz: El Libro de los Caídos',
+                    author: 'Steven Erikson',
+                    colorHex: '#7F1D1D',
+                    books: [
+                        { id: 'malaz-1', order: 1, title: 'Los jardines de la luna', author: 'Steven Erikson', subSaga: '', pages: '776', pagesNum: 776, goodreads: '3,93', status: 'no_leido', tag: '' },
+                        { id: 'malaz-2', order: 2, title: 'Las puertas de la Casa de la Muerte', author: 'Steven Erikson', subSaga: '', pages: '944', pagesNum: 944, goodreads: '4,32', status: 'no_leido', tag: '' },
+                        { id: 'malaz-3', order: 3, title: 'Memorias de hielo', author: 'Steven Erikson', subSaga: '', pages: '1184', pagesNum: 1184, goodreads: '4,47', status: 'no_leido', tag: '' },
+                        { id: 'malaz-4', order: 4, title: 'La Casa de Cadenas', author: 'Steven Erikson', subSaga: '', pages: '1024', pagesNum: 1024, goodreads: '4,36', status: 'no_leido', tag: '' },
+                        { id: 'malaz-5', order: 5, title: 'Mareas de medianoche', author: 'Steven Erikson', subSaga: '', pages: '944', pagesNum: 944, goodreads: '4,42', status: 'no_leido', tag: '' },
+                        { id: 'malaz-6', order: 6, title: 'Los Cazahuesos', author: 'Steven Erikson', subSaga: '', pages: '1232', pagesNum: 1232, goodreads: '4,45', status: 'no_leido', tag: '' },
+                        { id: 'malaz-7', order: 7, title: 'La Tempestad del Segador', author: 'Steven Erikson', subSaga: '', pages: '1248', pagesNum: 1248, goodreads: '4,43', status: 'no_leido', tag: '' },
+                        { id: 'malaz-8', order: 8, title: 'Doblan por los mastines', author: 'Steven Erikson', subSaga: '', pages: '1264', pagesNum: 1264, goodreads: '4,38', status: 'no_leido', tag: '' },
+                        { id: 'malaz-9', order: 9, title: 'Polvo de sueños', author: 'Steven Erikson', subSaga: '', pages: '1280', pagesNum: 1280, goodreads: '4,33', status: 'no_leido', tag: '' },
+                        { id: 'malaz-10', order: 10, title: 'El Dios Tullido', author: 'Steven Erikson', subSaga: '', pages: '1200', pagesNum: 1200, goodreads: '4,49', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'vetulus',
+                    shortName: 'Vetulus',
+                    icon: '🐺',
+                    title: 'El Reino de los Vetulus',
+                    author: 'Robin Hobb',
+                    colorHex: '#059669',
+                    books: [
+                        { id: 'vetulus-1', order: 1, title: 'Aprendiz de asesino', author: 'Robin Hobb', subSaga: 'El Vatídico', pages: '448', pagesNum: 448, goodreads: '4,16', status: 'leido', tag: '' },
+                        { id: 'vetulus-2', order: 2, title: 'Asesino real', author: 'Robin Hobb', subSaga: 'El Vatídico', pages: '688', pagesNum: 688, goodreads: '4,24', status: 'leido', tag: '' },
+                        { id: 'vetulus-3', order: 3, title: 'La búsqueda del asesino', author: 'Robin Hobb', subSaga: 'El Vatídico', pages: '848', pagesNum: 848, goodreads: '4,17', status: 'leido', tag: '' },
+                        { id: 'vetulus-4', order: 4, title: 'Las naves de la magia', author: 'Robin Hobb', subSaga: 'Leyes del Mar', pages: '704', pagesNum: 704, goodreads: '4,23', status: 'no_leido', tag: '' },
+                        { id: 'vetulus-5', order: 5, title: 'Las naves de la locura', author: 'Robin Hobb', subSaga: 'Leyes del Mar', pages: '912', pagesNum: 912, goodreads: '4,34', status: 'no_leido', tag: '' },
+                        { id: 'vetulus-6', order: 6, title: 'Las naves del destino', author: 'Robin Hobb', subSaga: 'Leyes del Mar', pages: '896', pagesNum: 896, goodreads: '4,36', status: 'no_leido', tag: '' },
+                        { id: 'vetulus-7', order: 7, title: 'La misión del bufón', author: 'Robin Hobb', subSaga: 'El Profeta Blanco', pages: '688', pagesNum: 688, goodreads: '4,32', status: 'no_leido', tag: '' },
+                        { id: 'vetulus-8', order: 8, title: 'El bufón dorado', author: 'Robin Hobb', subSaga: 'El Profeta Blanco', pages: '720', pagesNum: 720, goodreads: '4,39', status: 'no_leido', tag: '' },
+                        { id: 'vetulus-9', order: 9, title: 'El destino del bufón', author: 'Robin Hobb', subSaga: 'El Profeta Blanco', pages: '864', pagesNum: 864, goodreads: '4,47', status: 'no_leido', tag: '' },
+                        { id: 'vetulus-10', order: 10, title: 'Dragon Keeper', author: 'Robin Hobb', subSaga: 'Crónicas de los Salvajes', pages: '560', pagesNum: 560, goodreads: '3,90', status: 'no_leido', tag: 'Solo inglés' },
+                        { id: 'vetulus-11', order: 11, title: 'Dragon Haven', author: 'Robin Hobb', subSaga: 'Crónicas de los Salvajes', pages: '544', pagesNum: 544, goodreads: '4,04', status: 'no_leido', tag: 'Solo inglés' },
+                        { id: 'vetulus-12', order: 12, title: 'City of Dragons', author: 'Robin Hobb', subSaga: 'Crónicas de los Salvajes', pages: '432', pagesNum: 432, goodreads: '4,07', status: 'no_leido', tag: 'Solo inglés' },
+                        { id: 'vetulus-13', order: 13, title: 'Blood of Dragons', author: 'Robin Hobb', subSaga: 'Crónicas de los Salvajes', pages: '496', pagesNum: 496, goodreads: '4,15', status: 'no_leido', tag: 'Solo inglés' },
+                        { id: 'vetulus-14', order: 14, title: "Fool's Assassin", author: 'Robin Hobb', subSaga: 'El Bufón y el Asesino', pages: '704', pagesNum: 704, goodreads: '4,32', status: 'no_leido', tag: 'Solo inglés' },
+                        { id: 'vetulus-15', order: 15, title: "Fool's Quest", author: 'Robin Hobb', subSaga: 'El Bufón y el Asesino', pages: '768', pagesNum: 768, goodreads: '4,47', status: 'no_leido', tag: 'Solo inglés' },
+                        { id: 'vetulus-16', order: 16, title: "Assassin's Fate", author: 'Robin Hobb', subSaga: 'El Bufón y el Asesino', pages: '864', pagesNum: 864, goodreads: '4,56', status: 'no_leido', tag: 'Solo inglés' }
+                    ]
+                },
+                {
+                    id: 'cosmere',
+                    shortName: 'Cosmere',
+                    icon: '✨',
+                    title: 'El Cosmere',
+                    author: 'Brandon Sanderson',
+                    colorHex: '#4338CA',
+                    books: [
+                        { id: 'cosmere-1', order: 1, title: 'Elantris (2005)', author: 'Brandon Sanderson', subSaga: 'Elantris', pages: '656', pagesNum: 656, goodreads: '4,18', status: 'leido', tag: '' },
+                        { id: 'cosmere-2', order: 2, title: 'El Imperio Final (2006)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 1', pages: '672', pagesNum: 672, goodreads: '4,48', status: 'leido', tag: '' },
+                        { id: 'cosmere-3', order: 3, title: 'El Pozo de la Ascensión (2007)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 1', pages: '784', pagesNum: 784, goodreads: '4,38', status: 'leido', tag: '' },
+                        { id: 'cosmere-4', order: 4, title: 'El Héroe de las Eras (2008)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 1', pages: '768', pagesNum: 768, goodreads: '4,55', status: 'leido', tag: '' },
+                        { id: 'cosmere-5', order: 5, title: 'El aliento de los dioses (2009)', author: 'Brandon Sanderson', subSaga: 'El aliento de los dioses', pages: '688', pagesNum: 688, goodreads: '4,28', status: 'leido', tag: '' },
+                        { id: 'cosmere-6', order: 6, title: 'El camino de los reyes (2010)', author: 'Brandon Sanderson', subSaga: 'El Archivo de las Tormentas', pages: '1200', pagesNum: 1200, goodreads: '4,66', status: 'leido', tag: '' },
+                        { id: 'cosmere-7', order: 7, title: 'Aleación de ley (2011)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 2', pages: '368', pagesNum: 368, goodreads: '4,21', status: 'leido', tag: '' },
+                        { id: 'cosmere-8', order: 8, title: 'Palabras radiantes (2014)', author: 'Brandon Sanderson', subSaga: 'El Archivo de las Tormentas', pages: '1248', pagesNum: 1248, goodreads: '4,76', status: 'leido', tag: '' },
+                        { id: 'cosmere-9', order: 9, title: 'Sombras de identidad (2015)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 2', pages: '416', pagesNum: 416, goodreads: '4,33', status: 'leido', tag: '' },
+                        { id: 'cosmere-10', order: 10, title: 'Brazales de duelo (2016)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 2', pages: '480', pagesNum: 480, goodreads: '4,45', status: 'leido', tag: '' },
+                        { id: 'cosmere-11', order: 11, title: 'Arcanum Ilimitado (2016)', author: 'Brandon Sanderson', subSaga: 'Arcanum Ilimitado', pages: '672', pagesNum: 672, goodreads: '4,50', status: 'leido', tag: '' },
+                        { id: 'cosmere-12', order: 12, title: 'Juramentada (2017)', author: 'Brandon Sanderson', subSaga: 'El Archivo de las Tormentas', pages: '1408', pagesNum: 1408, goodreads: '4,62', status: 'leido', tag: '' },
+                        { id: 'cosmere-13', order: 13, title: 'Esquirla del Amanecer (2020)', author: 'Brandon Sanderson', subSaga: 'El Archivo de las Tormentas', pages: '272', pagesNum: 272, goodreads: '4,37', status: 'leido', tag: '' },
+                        { id: 'cosmere-14', order: 14, title: 'El ritmo de la guerra (2020)', author: 'Brandon Sanderson', subSaga: 'El Archivo de las Tormentas', pages: '1408', pagesNum: 1408, goodreads: '4,61', status: 'leido', tag: '' },
+                        { id: 'cosmere-15', order: 15, title: 'El metal perdido (2022)', author: 'Brandon Sanderson', subSaga: 'Nacidos de la Bruma Era 2', pages: '576', pagesNum: 576, goodreads: '4,52', status: 'leido', tag: '' },
+                        { id: 'cosmere-16', order: 16, title: 'Trenza del mar Esmeralda (2023)', author: 'Brandon Sanderson', subSaga: 'Proyectos Secretos', pages: '480', pagesNum: 480, goodreads: '4,43', status: 'leido', tag: '' },
+                        { id: 'cosmere-17', order: 17, title: 'Yumi y el pintor de pesadillas (2023)', author: 'Brandon Sanderson', subSaga: 'Proyectos Secretos', pages: '512', pagesNum: 512, goodreads: '4,53', status: 'leido', tag: '' },
+                        { id: 'cosmere-18', order: 18, title: 'El Hombre Iluminado (2023)', author: 'Brandon Sanderson', subSaga: 'Proyectos Secretos', pages: '448', pagesNum: 448, goodreads: '4,40', status: 'leido', tag: '' },
+                        { id: 'cosmere-19', order: 19, title: 'Arena Blanca (Ómnibus) (2023)', author: 'Brandon Sanderson', subSaga: 'Cosmere', pages: '480', pagesNum: 480, goodreads: '4,05', status: 'leido', tag: '' },
+                        { id: 'cosmere-20', order: 20, title: 'Viento y verdad (2024)', author: 'Brandon Sanderson', subSaga: 'El Archivo de las Tormentas', pages: '1408', pagesNum: 1408, goodreads: '4,43', status: 'leido', tag: '' },
+                        { id: 'cosmere-21', order: 21, title: 'Islas de Acuaoscura (2025)', author: 'Brandon Sanderson', subSaga: 'Cosmere', pages: '560', pagesNum: 560, goodreads: '4,27', status: 'no_leido', tag: '' },
+                        { id: 'cosmere-22', order: 22, title: 'Los fuegos de diciembre (2026)', author: 'Brandon Sanderson', subSaga: 'Cosmere', pages: '480', pagesNum: 480, goodreads: '4,40', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'carl',
+                    shortName: 'Carl el mazmorrero',
+                    icon: '🐱',
+                    title: 'Carl el mazmorrero',
+                    author: 'Matt Dinniman',
+                    colorHex: '#F59E0B',
+                    books: [
+                        { id: 'carl-1', order: 1, title: 'Carl el mazmorrero (#1)', author: 'Matt Dinniman', subSaga: '', pages: '446', pagesNum: 446, goodreads: '4,49', status: 'leido', tag: '' },
+                        { id: 'carl-2', order: 2, title: 'El Juicio del Juicio Final (#2)', author: 'Matt Dinniman', subSaga: '', pages: '364', pagesNum: 364, goodreads: '4,47', status: 'leido', tag: '' },
+                        { id: 'carl-3', order: 3, title: 'El libro de cocina del anarquista de las mazmorras (#3)', author: 'Matt Dinniman', subSaga: '', pages: '544', pagesNum: 544, goodreads: '4,36', status: 'no_leido', tag: '' },
+                        { id: 'carl-4', order: 4, title: 'La puerta de los dioses salvajes (#4)', author: 'Matt Dinniman', subSaga: '', pages: '608', pagesNum: 608, goodreads: '4,51', status: 'no_leido', tag: '' },
+                        { id: 'carl-5', order: 5, title: 'La mascarada del carnicero (#5)', author: 'Matt Dinniman', subSaga: '', pages: '720', pagesNum: 720, goodreads: '4,66', status: 'no_leido', tag: '' },
+                        { id: 'carl-6', order: 6, title: 'El ojo de la novia del caos (#6)', author: 'Matt Dinniman', subSaga: '', pages: '832', pagesNum: 832, goodreads: '4,61', status: 'no_leido', tag: '' },
+                        { id: 'carl-7', order: 7, title: 'Esta ruina inevitable (#7)', author: 'Matt Dinniman', subSaga: '', pages: '880', pagesNum: 880, goodreads: '4,64', status: 'no_leido', tag: '' },
+                        { id: 'carl-8', order: 8, title: 'Un desfile de horrores (#8)', author: 'Matt Dinniman', subSaga: '', pages: '704', pagesNum: 704, goodreads: '4,58', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'verda',
+                    shortName: 'World of Verda',
+                    icon: '🐉',
+                    title: 'The World of Verda',
+                    author: 'Philip C. Quaintrell',
+                    colorHex: '#166534',
+                    books: [
+                        { id: 'verda-1', order: 1, title: 'Rise of the Ranger', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '528', pagesNum: 528, goodreads: '4,14', status: 'no_leido', tag: '' },
+                        { id: 'verda-2', order: 2, title: 'Empire of Dirt', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '592', pagesNum: 592, goodreads: '4,38', status: 'no_leido', tag: '' },
+                        { id: 'verda-3', order: 3, title: 'Relic of the Gods', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '624', pagesNum: 624, goodreads: '4,47', status: 'no_leido', tag: '' },
+                        { id: 'verda-4', order: 4, title: 'The Fall of Neverdark', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '640', pagesNum: 640, goodreads: '4,49', status: 'no_leido', tag: '' },
+                        { id: 'verda-5', order: 5, title: 'Kingdom of Bones', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '656', pagesNum: 656, goodreads: '4,53', status: 'no_leido', tag: '' },
+                        { id: 'verda-6', order: 6, title: 'Age of the King', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '688', pagesNum: 688, goodreads: '4,56', status: 'no_leido', tag: '' },
+                        { id: 'verda-7', order: 7, title: 'The Blood of Crows', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '704', pagesNum: 704, goodreads: '4,58', status: 'no_leido', tag: '' },
+                        { id: 'verda-8', order: 8, title: 'A Clash of Fate', author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '736', pagesNum: 736, goodreads: '4,60', status: 'no_leido', tag: '' },
+                        { id: 'verda-9', order: 9, title: "A Knight's Song", author: 'Philip C. Quaintrell', subSaga: 'The Echoes Saga', pages: '768', pagesNum: 768, goodreads: '4,64', status: 'no_leido', tag: '' },
+                        { id: 'verda-10', order: 10, title: 'A Time of Blood', author: 'Philip C. Quaintrell', subSaga: 'The Ranger Archives', pages: '480', pagesNum: 480, goodreads: '4,42', status: 'no_leido', tag: '' },
+                        { id: 'verda-11', order: 11, title: 'A Time of Fire', author: 'Philip C. Quaintrell', subSaga: 'The Ranger Archives', pages: '512', pagesNum: 512, goodreads: '4,50', status: 'no_leido', tag: '' },
+                        { id: 'verda-12', order: 12, title: 'A Time of Shadows', author: 'Philip C. Quaintrell', subSaga: 'The Ranger Archives', pages: '544', pagesNum: 544, goodreads: '4,55', status: 'no_leido', tag: '' },
+                        { id: 'verda-13', order: 13, title: 'Once There Were Heroes', author: 'Philip C. Quaintrell', subSaga: 'A Time of Dragons', pages: '608', pagesNum: 608, goodreads: '4,52', status: 'no_leido', tag: '' },
+                        { id: 'verda-14', order: 14, title: 'In the Shadow of Kings', author: 'Philip C. Quaintrell', subSaga: 'A Time of Dragons', pages: '640', pagesNum: 640, goodreads: '4,56', status: 'no_leido', tag: '' },
+                        { id: 'verda-15', order: 15, title: 'The Last Ballad of Hope', author: 'Philip C. Quaintrell', subSaga: 'A Time of Dragons', pages: '656', pagesNum: 656, goodreads: '4,58', status: 'no_leido', tag: '' },
+                        { id: 'verda-16', order: 16, title: 'Tides of Blood and War', author: 'Philip C. Quaintrell', subSaga: 'A Time of Dragons', pages: '672', pagesNum: 672, goodreads: '4,60', status: 'no_leido', tag: '' },
+                        { id: 'verda-17', order: 17, title: 'Libro 5 (Título aún por confirmar)', author: 'Philip C. Quaintrell', subSaga: 'A Time of Dragons', pages: '~', pagesNum: 0, goodreads: '-', status: 'no_leido', tag: 'Por confirmar' }
+                    ]
+                },
                 {
                     id: 'dune',
                     shortName: 'Dune',
@@ -91,7 +612,114 @@
                         { id: 'dune-5', order: 5, title: 'Herejes de Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '608', pagesNum: 608, goodreads: '3,88', status: 'no_leido', tag: '' },
                         { id: 'dune-6', order: 6, title: 'Casa Capitular Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '576', pagesNum: 576, goodreads: '3,91', status: 'no_leido', tag: '' },
                         { id: 'dune-7', order: 7, title: 'Cazadores de Dune', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Secuelas', pages: '560', pagesNum: 560, goodreads: '3,66', status: 'no_leido', tag: '' },
-// ... existing code ...
+                        { id: 'dune-8', order: 8, title: 'Gusanos de arena de Dune', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Secuelas', pages: '544', pagesNum: 544, goodreads: '3,74', status: 'no_leido', tag: '' },
+                        { id: 'dune-9', order: 9, title: 'Dune: La Casa Atreides', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Preludio a Dune', pages: '640', pagesNum: 640, goodreads: '3,80', status: 'no_leido', tag: '' },
+                        { id: 'dune-10', order: 10, title: 'Dune: La Casa Harkonnen', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Preludio a Dune', pages: '656', pagesNum: 656, goodreads: '3,79', status: 'no_leido', tag: '' },
+                        { id: 'dune-11', order: 11, title: 'Dune: La Casa Corrino', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Preludio a Dune', pages: '624', pagesNum: 624, goodreads: '3,74', status: 'no_leido', tag: '' },
+                        { id: 'dune-12', order: 12, title: 'La Yihad Butleriana', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Leyendas de Dune', pages: '688', pagesNum: 688, goodreads: '3,77', status: 'no_leido', tag: '' },
+                        { id: 'dune-13', order: 13, title: 'La cruzada de las máquinas', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Leyendas de Dune', pages: '688', pagesNum: 688, goodreads: '3,76', status: 'no_leido', tag: '' },
+                        { id: 'dune-14', order: 14, title: 'La batalla de Corrin', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Leyendas de Dune', pages: '704', pagesNum: 704, goodreads: '3,81', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'hielo',
+                    shortName: 'Hielo y Fuego',
+                    icon: '👑',
+                    title: 'Canción de Hielo y Fuego',
+                    author: 'George R. R. Martin',
+                    colorHex: '#881337',
+                    books: [
+                        { id: 'hielo-1', order: 1, title: 'Juego de tronos', author: 'George R. R. Martin', subSaga: 'Saga principal', pages: '800', pagesNum: 800, goodreads: '4,44', status: 'leido', tag: '' },
+                        { id: 'hielo-2', order: 2, title: 'Choque de reyes', author: 'George R. R. Martin', subSaga: 'Saga principal', pages: '928', pagesNum: 928, goodreads: '4,41', status: 'no_leido', tag: '' },
+                        { id: 'hielo-3', order: 3, title: 'Tormenta de espadas', author: 'George R. R. Martin', subSaga: 'Saga principal', pages: '1184', pagesNum: 1184, goodreads: '4,54', status: 'no_leido', tag: '' },
+                        { id: 'hielo-4', order: 4, title: 'Festín de cuervos', author: 'George R. R. Martin', subSaga: 'Saga principal', pages: '864', pagesNum: 864, goodreads: '4,15', status: 'no_leido', tag: '' },
+                        { id: 'hielo-5', order: 5, title: 'Danza de dragones', author: 'George R. R. Martin', subSaga: 'Saga principal', pages: '1152', pagesNum: 1152, goodreads: '4,33', status: 'no_leido', tag: '' },
+                        { id: 'hielo-6', order: 6, title: 'El caballero de los Siete Reinos', author: 'George R. R. Martin', subSaga: 'Precuela', pages: '368', pagesNum: 368, goodreads: '4,49', status: 'leido', tag: '' },
+                        { id: 'hielo-7', order: 7, title: 'Fuego y Sangre', author: 'George R. R. Martin', subSaga: 'Historia Targaryen', pages: '880', pagesNum: 880, goodreads: '4,06', status: 'no_leido', tag: '' },
+                        { id: 'hielo-8', order: 8, title: 'El mundo de hielo y fuego', author: 'George R. R. Martin', subSaga: 'Enciclopedia', pages: '336', pagesNum: 336, goodreads: '4,26', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'amanecer',
+                    shortName: 'Amanecer Rojo',
+                    icon: '🔴',
+                    title: 'Amanecer Rojo',
+                    author: 'Pierce Brown',
+                    colorHex: '#DC2626',
+                    books: [
+                        { id: 'amanecer-1', order: 1, title: 'Amanecer Rojo', author: 'Pierce Brown', subSaga: 'Trilogía Original', pages: '544', pagesNum: 544, goodreads: '4,26', status: 'no_leido', tag: '' },
+                        { id: 'amanecer-2', order: 2, title: 'Hijo Dorado', author: 'Pierce Brown', subSaga: 'Trilogía Original', pages: '576', pagesNum: 576, goodreads: '4,50', status: 'no_leido', tag: '' },
+                        { id: 'amanecer-3', order: 3, title: 'Mañana Azul', author: 'Pierce Brown', subSaga: 'Trilogía Original', pages: '608', pagesNum: 608, goodreads: '4,52', status: 'no_leido', tag: '' },
+                        { id: 'amanecer-4', order: 4, title: 'Oro y Ceniza', author: 'Pierce Brown', subSaga: 'Segunda Era', pages: '656', pagesNum: 656, goodreads: '4,20', status: 'no_leido', tag: '' },
+                        { id: 'amanecer-5', order: 5, title: 'Edad Oscura', author: 'Pierce Brown', subSaga: 'Segunda Era', pages: '816', pagesNum: 816, goodreads: '4,56', status: 'no_leido', tag: '' },
+                        { id: 'amanecer-6', order: 6, title: 'Portador de Luz', author: 'Pierce Brown', subSaga: 'Segunda Era', pages: '704', pagesNum: 704, goodreads: '4,70', status: 'no_leido', tag: '' },
+                        { id: 'amanecer-7', order: 7, title: 'Red God', author: 'Pierce Brown', subSaga: 'Segunda Era', pages: '~700', pagesNum: 700, goodreads: '-', status: 'no_leido', tag: 'Por publicar' }
+                    ]
+                },
+                {
+                    id: 'rueda',
+                    shortName: 'Rueda del Tiempo',
+                    icon: '☸️',
+                    title: 'La Rueda del Tiempo',
+                    author: 'Robert Jordan / Brandon Sanderson',
+                    colorHex: '#0E7490',
+                    books: [
+                        { id: 'rueda-0', order: 0, title: 'Nueva Primavera', author: 'Robert Jordan', subSaga: 'Precuela', pages: '352', pagesNum: 352, goodreads: '4,02', status: 'no_leido', tag: '' },
+                        { id: 'rueda-1', order: 1, title: 'El ojo del mundo', author: 'Robert Jordan', subSaga: '', pages: '816', pagesNum: 816, goodreads: '4,19', status: 'no_leido', tag: '' },
+                        { id: 'rueda-2', order: 2, title: 'La Gran Cacería', author: 'Robert Jordan', subSaga: '', pages: '736', pagesNum: 736, goodreads: '4,24', status: 'no_leido', tag: '' },
+                        { id: 'rueda-3', order: 3, title: 'El Dragón Renacido', author: 'Robert Jordan', subSaga: '', pages: '704', pagesNum: 704, goodreads: '4,26', status: 'no_leido', tag: '' },
+                        { id: 'rueda-4', order: 4, title: 'El ascenso de la Sombra', author: 'Robert Jordan', subSaga: '', pages: '1024', pagesNum: 1024, goodreads: '4,30', status: 'no_leido', tag: '' },
+                        { id: 'rueda-5', order: 5, title: 'Cielo en llamas', author: 'Robert Jordan', subSaga: '', pages: '992', pagesNum: 992, goodreads: '4,21', status: 'no_leido', tag: '' },
+                        { id: 'rueda-6', order: 6, title: 'El Señor del Caos', author: 'Robert Jordan', subSaga: '', pages: '1040', pagesNum: 1040, goodreads: '4,27', status: 'no_leido', tag: '' },
+                        { id: 'rueda-7', order: 7, title: 'La Corona de Espadas', author: 'Robert Jordan', subSaga: '', pages: '896', pagesNum: 896, goodreads: '4,12', status: 'no_leido', tag: '' },
+                        { id: 'rueda-8', order: 8, title: 'El Camino de Dagas', author: 'Robert Jordan', subSaga: '', pages: '704', pagesNum: 704, goodreads: '4,01', status: 'no_leido', tag: '' },
+                        { id: 'rueda-9', order: 9, title: 'El Corazón del Invierno', author: 'Robert Jordan', subSaga: '', pages: '816', pagesNum: 816, goodreads: '4,03', status: 'no_leido', tag: '' },
+                        { id: 'rueda-10', order: 10, title: 'Encrucijada en el crepúsculo', author: 'Robert Jordan', subSaga: '', pages: '848', pagesNum: 848, goodreads: '3,79', status: 'no_leido', tag: '' },
+                        { id: 'rueda-11', order: 11, title: 'Cuchillo de sueños', author: 'Robert Jordan', subSaga: '', pages: '864', pagesNum: 864, goodreads: '4,23', status: 'no_leido', tag: '' },
+                        { id: 'rueda-12', order: 12, title: 'La tormenta', author: 'Robert Jordan & Brandon Sanderson', subSaga: '', pages: '832', pagesNum: 832, goodreads: '4,41', status: 'no_leido', tag: '' },
+                        { id: 'rueda-13', order: 13, title: 'Torres de Medianoche', author: 'Robert Jordan & Brandon Sanderson', subSaga: '', pages: '912', pagesNum: 912, goodreads: '4,45', status: 'no_leido', tag: '' },
+                        { id: 'rueda-14', order: 14, title: 'Un recuerdo de luz', author: 'Robert Jordan & Brandon Sanderson', subSaga: '', pages: '944', pagesNum: 944, goodreads: '4,52', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'suneater',
+                    shortName: 'Devorador de Soles',
+                    icon: '☀️',
+                    title: 'El Devorador de Soles',
+                    author: 'Christopher Ruocchio',
+                    colorHex: '#D97706',
+                    books: [
+                        { id: 'suneater-1', order: 1, title: 'El imperio del silencio', author: 'Christopher Ruocchio', subSaga: '', pages: '768', pagesNum: 768, goodreads: '4,02', status: 'no_leido', tag: '' },
+                        { id: 'suneater-2', order: 2, title: 'El aullido de la oscuridad', author: 'Christopher Ruocchio', subSaga: '', pages: '784', pagesNum: 784, goodreads: '4,37', status: 'no_leido', tag: '' },
+                        { id: 'suneater-3', order: 3, title: 'El demonio de blanco', author: 'Christopher Ruocchio', subSaga: '', pages: '816', pagesNum: 816, goodreads: '4,54', status: 'no_leido', tag: '' },
+                        { id: 'suneater-4', order: 4, title: 'Reinos de muerte', author: 'Christopher Ruocchio', subSaga: '', pages: '640', pagesNum: 640, goodreads: '4,40', status: 'no_leido', tag: '' },
+                        { id: 'suneater-5', order: 5, title: 'Cenizas del hombre', author: 'Christopher Ruocchio', subSaga: '', pages: '592', pagesNum: 592, goodreads: '4,45', status: 'no_leido', tag: '' },
+                        { id: 'suneater-6', order: 6, title: 'Disquiet Gods', author: 'Christopher Ruocchio', subSaga: '', pages: '768', pagesNum: 768, goodreads: '4,62', status: 'no_leido', tag: '' },
+                        { id: 'suneater-7', order: 7, title: 'Shadows Upon Time', author: 'Christopher Ruocchio', subSaga: '', pages: '800', pagesNum: 800, goodreads: '4,65', status: 'no_leido', tag: '' }
+                    ]
+                },
+                {
+                    id: 'witcher',
+                    shortName: 'The Witcher',
+                    icon: '🐺',
+                    title: 'The Witcher',
+                    author: 'Andrzej Sapkowski',
+                    colorHex: '#475569',
+                    books: [
+                        { id: 'witcher-1', order: 1, title: 'El último deseo', author: 'Andrzej Sapkowski', subSaga: 'Relatos', pages: '288', pagesNum: 288, goodreads: '4,15', status: 'leido', tag: '' },
+                        { id: 'witcher-2', order: 2, title: 'La espada del destino', author: 'Andrzej Sapkowski', subSaga: 'Relatos', pages: '384', pagesNum: 384, goodreads: '4,32', status: 'leido', tag: '' },
+                        { id: 'witcher-3', order: 3, title: 'La sangre de los elfos', author: 'Andrzej Sapkowski', subSaga: 'Saga principal', pages: '352', pagesNum: 352, goodreads: '4,14', status: 'leido', tag: '' },
+                        { id: 'witcher-4', order: 4, title: 'Tiempo de odio', author: 'Andrzej Sapkowski', subSaga: 'Saga principal', pages: '368', pagesNum: 368, goodreads: '4,24', status: 'leido', tag: '' },
+                        { id: 'witcher-5', order: 5, title: 'Bautismo de fuego', author: 'Andrzej Sapkowski', subSaga: 'Saga principal', pages: '384', pagesNum: 384, goodreads: '4,30', status: 'leido', tag: '' },
+                        { id: 'witcher-6', order: 6, title: 'La torre de la golondrina', author: 'Andrzej Sapkowski', subSaga: 'Saga principal', pages: '464', pagesNum: 464, goodreads: '4,26', status: 'leido', tag: '' },
+                        { id: 'witcher-7', order: 7, title: 'La dama del lago', author: 'Andrzej Sapkowski', subSaga: 'Saga principal', pages: '560', pagesNum: 560, goodreads: '4,24', status: 'leido', tag: '' },
+                        { id: 'witcher-8', order: 8, title: 'Estación de tormentas', author: 'Andrzej Sapkowski', subSaga: 'Independiente', pages: '400', pagesNum: 400, goodreads: '3,99', status: 'no_leido', tag: '' },
+                        { id: 'witcher-9', order: 9, title: 'Crossroads of Ravens', author: 'Andrzej Sapkowski', subSaga: 'Precuela', pages: '400', pagesNum: 400, goodreads: '4,02', status: 'no_leido', tag: '' }
+                    ]
+                }
+            ];
+        }
+
         function createDefaultCustomBadgeColors() {
             return {
                 'Historia Targaryen': {
@@ -107,7 +735,37 @@
          * =========================================================================
          */
         const STORAGE_KEY = 'mi_biblioteca_v5';
-// ... existing code ...
+        let appState = {
+            version: 5,
+            tbrBooks: [],
+            sagas: [],
+            customBadgeColors: {}
+        };
+
+        let activeTab = 'tbr';
+        let tbrFilter = 'todos';
+        let tbrSort = { key: 'priority', dir: 'asc' };
+        let sagaFilters = {}; // { [sagaId]: { status: 'todos', subSaga: 'todas' } }
+        let badgeColorEditedInModal = false;
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.tbrBooks) && Array.isArray(parsed.sagas)) {
+                        appState = {
+                            version: 5,
+                            tbrBooks: parsed.tbrBooks,
+                            sagas: parsed.sagas,
+                            customBadgeColors: parsed.customBadgeColors || createDefaultCustomBadgeColors()
+                        };
+                        return;
+                    }
+                }
+            } catch (e) {
+                // Si falla, cargar defaults
+            }
             appState = {
                 version: 5,
                 tbrBooks: createDefaultTbrBooks(),
@@ -115,9 +773,375 @@
                 customBadgeColors: createDefaultCustomBadgeColors()
             };
         }
-// ... existing code ...
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {}
+        }
+
+        /**
+         * =========================================================================
+         * 4. UTILIDADES
+         * =========================================================================
+         */
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function parsePages(val) {
+            if (!val) return 0;
+            const cleaned = String(val).replace(/[^0-9]/g, '');
+            const num = parseInt(cleaned, 10);
+            return isNaN(num) ? 0 : num;
+        }
+
+        function parseGoodreads(val) {
+            if (!val || val === '-' || val === '—') return -1;
+            const num = parseFloat(String(val).replace(',', '.'));
+            return isNaN(num) ? -1 : num;
+        }
+
+        function formatNumber(n) {
+            return Number(n || 0).toLocaleString('es-ES');
+        }
+
+        function getSagaById(id) {
+            return appState.sagas.find(s => s.id === id) || null;
+        }
+
+        function isSagaBookInTbr(sagaBookId) {
+            return appState.tbrBooks.some(b => b.sagaBookId === sagaBookId);
+        }
+
+        function hashString(str) {
+            let h = 0;
+            for (let i = 0; i < str.length; i++) {
+                h = ((h << 5) - h) + str.charCodeAt(i);
+                h |= 0;
+            }
+            return Math.abs(h);
+        }
+
+        function getSeriesBadgeStyle(label, sagaId = null) {
+            const name = (label || 'Independiente').trim();
+            if (appState.customBadgeColors && appState.customBadgeColors[name]) {
+                return appState.customBadgeColors[name];
+            }
+            if (DEFAULT_BADGE_COLORS[name]) {
+                return DEFAULT_BADGE_COLORS[name];
+            }
+            if (sagaId) {
+                const saga = getSagaById(sagaId);
+                if (saga && saga.shortName && appState.customBadgeColors[saga.shortName]) {
+                    return appState.customBadgeColors[saga.shortName];
+                }
+            }
+            const idx = hashString(name) % FALLBACK_PALETTE.length;
+            return FALLBACK_PALETTE[idx];
+        }
+
+        function showToast(message, undoCallback = null) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'pointer-events-auto flex items-center justify-between gap-3 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg border border-slate-700 transition-all';
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+
+            if (undoCallback) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = 'Deshacer';
+                btn.className = 'px-2.5 py-1 text-xs font-bold text-slate-900 bg-amber-300 rounded-lg hover:bg-amber-200 cursor-pointer shrink-0';
+                btn.addEventListener('click', () => {
+                    undoCallback();
+                    toast.remove();
+                });
+                toast.appendChild(btn);
+            }
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, undoCallback ? 6000 : 3200);
+        }
+
+        /**
+         * =========================================================================
+         * 5. SINCRONIZACIÓN INTELIGENTE TBR <-> SAGAS
+         * =========================================================================
+         */
+        function addSagaBookToTbr(sagaId, bookId, priority = 'baja', silent = false) {
+            const saga = getSagaById(sagaId);
+            if (!saga) return false;
+            const book = saga.books.find(b => b.id === bookId);
+            if (!book) return false;
+            if (isSagaBookInTbr(book.id)) return false;
+
+            const seriesLabel = book.subSaga && saga.id !== 'cosmere' && saga.id !== 'dune' && saga.id !== 'witcher'
+                ? book.subSaga
+                : (saga.id === 'vetulus' && book.subSaga ? book.subSaga : saga.shortName);
+
+            appState.tbrBooks.push({
+                id: `tbr-${book.id}-${Date.now()}`,
+                title: book.title,
+                series: seriesLabel,
+                author: book.author || saga.author || '',
+                pages: book.pages || '0',
+                pagesNum: parsePages(book.pages),
+                goodreads: book.goodreads || '-',
+                priority: TBR_PRIORITIES[priority] ? priority : 'baja',
+                sagaKey: saga.id,
+                sagaBookId: book.id
+            });
+            saveState();
+            if (!silent) showToast(`«${book.title}» añadido a la TBR.`);
+            return true;
+        }
+
+        function markTbrBookAsRead(tbrId) {
+            const idx = appState.tbrBooks.findIndex(b => b.id === tbrId);
+            if (idx === -1) return;
+
+            const prevSnapshot = JSON.parse(JSON.stringify(appState));
+            const tbrBook = appState.tbrBooks[idx];
+            appState.tbrBooks.splice(idx, 1);
+
+            let nextAddedTitle = null;
+            if (tbrBook.sagaKey && tbrBook.sagaBookId) {
+                const saga = getSagaById(tbrBook.sagaKey);
+                if (saga) {
+                    const sIdx = saga.books.findIndex(b => b.id === tbrBook.sagaBookId);
+                    if (sIdx !== -1) {
+                        saga.books[sIdx].status = 'leido';
+                        // Buscar siguiente libro no leído en la saga
+                        const nextBook = saga.books.slice(sIdx + 1).find(b => b.status === 'no_leido');
+                        if (nextBook && !isSagaBookInTbr(nextBook.id)) {
+                            addSagaBookToTbr(saga.id, nextBook.id, tbrBook.priority, true);
+                            nextAddedTitle = nextBook.title;
+                        }
+                    }
+                }
+            }
+
+            saveState();
+            renderAll();
+
+            const msg = nextAddedTitle
+                ? `✅ «${tbrBook.title}» leído. Añadido siguiente: «${nextAddedTitle}».`
+                : `✅ «${tbrBook.title}» marcado como leído.`;
+
+            showToast(msg, () => {
+                appState = prevSnapshot;
+                saveState();
+                renderAll();
+                showToast('Acción deshecha.');
+            });
+        }
+
+        function updateSagaBookStatus(sagaId, bookId, newStatus) {
+            const saga = getSagaById(sagaId);
+            if (!saga) return;
+            const sIdx = saga.books.findIndex(b => b.id === bookId);
+            if (sIdx === -1) return;
+
+            const book = saga.books[sIdx];
+            book.status = newStatus;
+
+            const tbrIdx = appState.tbrBooks.findIndex(b => b.sagaBookId === bookId);
+            if (newStatus === 'leido' && tbrIdx !== -1) {
+                const prevPriority = appState.tbrBooks[tbrIdx].priority;
+                appState.tbrBooks.splice(tbrIdx, 1);
+                const nextBook = saga.books.slice(sIdx + 1).find(b => b.status === 'no_leido');
+                if (nextBook && !isSagaBookInTbr(nextBook.id)) {
+                    addSagaBookToTbr(saga.id, nextBook.id, prevPriority, true);
+                    showToast(`✅ «${book.title}» leído → «${nextBook.title}» añadido a la TBR.`);
+                }
+            } else if (newStatus === 'dropped' && tbrIdx !== -1) {
+                appState.tbrBooks.splice(tbrIdx, 1);
+                showToast(`🚫 «${book.title}» marcado como Dropped y retirado de la TBR.`);
+            }
+
+            saveState();
+            renderAll();
+        }
+
+        /**
+         * =========================================================================
+         * 6. RENDERIZADO: RESUMEN GLOBAL Y PESTAÑAS
+         * =========================================================================
+         */
+        function renderGlobalStats() {
+            let totalSagaBooks = 0;
+            let readSagaBooks = 0;
+            let readPages = 0;
+
+            appState.sagas.forEach(saga => {
+                saga.books.forEach(book => {
+                    totalSagaBooks++;
+                    if (book.status === 'leido') {
+                        readSagaBooks++;
+                        readPages += parsePages(book.pages);
+                    }
+                });
+            });
+
+            const container = document.getElementById('globalStatsContainer');
+            container.innerHTML = `
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">En TBR</div>
+                    <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${appState.tbrBooks.length}</div>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sagas</div>
+                    <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${appState.sagas.length}</div>
+                </div>
+                <div class="bg-emerald-50/70 rounded-xl p-3 border border-emerald-100">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Leídos (Sagas)</div>
+                    <div class="text-xl font-bold text-emerald-900 mt-0.5 tabular-nums">${readSagaBooks} <span class="text-xs font-medium text-emerald-700">/ ${totalSagaBooks}</span></div>
+                </div>
+                <div class="bg-blue-50/70 rounded-xl p-3 border border-blue-100">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Páginas leídas</div>
+                    <div class="text-xl font-bold text-blue-900 mt-0.5 tabular-nums">${formatNumber(readPages)}</div>
+                </div>
+            `;
+        }
+
+        function renderMainTabs() {
+            const container = document.getElementById('mainTabsContainer');
+            container.innerHTML = '';
+
+            // Pestaña TBR
+            const tbrBtn = document.createElement('button');
+            tbrBtn.type = 'button';
+            const isTbrActive = activeTab === 'tbr';
+            tbrBtn.className = `shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                isTbrActive ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-700 hover:bg-white/80'
+            }`;
+            tbrBtn.innerHTML = `<span>📚 TBR</span><span class="px-1.5 py-0.5 text-[11px] rounded-md tabular-nums ${isTbrActive ? 'bg-white/20 text-white' : 'bg-slate-300/60 text-slate-700'}">${appState.tbrBooks.length}</span>`;
+            tbrBtn.addEventListener('click', () => {
+                activeTab = 'tbr';
+                renderAll();
+            });
+            container.appendChild(tbrBtn);
+
+            // Pestañas de cada saga
+            appState.sagas.forEach(saga => {
+                const isActive = activeTab === saga.id;
+                const readCount = saga.books.filter(b => b.status === 'leido').length;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    isActive ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-700 hover:bg-white/70'
+                }`;
+                btn.innerHTML = `
+                    <span>${escapeHtml(saga.icon || '📖')} ${escapeHtml(saga.shortName)}</span>
+                    <span class="px-1.5 py-0.5 text-[11px] rounded-md tabular-nums ${isActive ? 'bg-slate-100 text-slate-800' : 'bg-slate-300/60 text-slate-700'}">${readCount}/${saga.books.length}</span>
+                `;
+                btn.addEventListener('click', () => {
+                    activeTab = saga.id;
+                    renderAll();
+                });
+                container.appendChild(btn);
+            });
+
+            // Botón "+ Nueva lista"
+            const newListBtn = document.createElement('button');
+            newListBtn.type = 'button';
+            newListBtn.className = 'shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white/80 border border-dashed border-slate-400 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap';
+            newListBtn.textContent = '+ Nueva lista';
+            newListBtn.addEventListener('click', () => openListModal('add'));
+            container.appendChild(newListBtn);
+        }
+
+        /**
+         * =========================================================================
+         * 7. RENDERIZADO: PESTAÑA TBR
+         * =========================================================================
+         */
+        function getSortIndicator(key) {
+            if (tbrSort.key !== key) return '<span class="opacity-35 ml-0.5">⇅</span>';
+            return tbrSort.dir === 'asc' ? '<span class="ml-0.5">▲</span>' : '<span class="ml-0.5">▼</span>';
+        }
+
+        function sortTbrBooks(list) {
+            const arr = [...list];
+            const { key, dir } = tbrSort;
+            const mult = dir === 'asc' ? 1 : -1;
+
+            arr.sort((a, b) => {
+                if (key === 'pages') {
+                    return (parsePages(a.pages) - parsePages(b.pages)) * mult;
+                }
+                if (key === 'goodreads') {
+                    return (parseGoodreads(a.goodreads) - parseGoodreads(b.goodreads)) * mult;
+                }
+                if (key === 'priority') {
+                    const ra = (TBR_PRIORITIES[a.priority] || TBR_PRIORITIES.baja).rank;
+                    const rb = (TBR_PRIORITIES[b.priority] || TBR_PRIORITIES.baja).rank;
+                    if (ra !== rb) return (ra - rb) * mult;
+                    return parsePages(b.pages) - parsePages(a.pages);
+                }
+                const va = String(a[key] || '').toLowerCase();
+                const vb = String(b[key] || '').toLowerCase();
+                return va.localeCompare(vb, 'es') * mult;
+            });
+            return arr;
+        }
+
+        function renderTbrTab() {
+            const container = document.getElementById('tabContent');
+            const allBooks = appState.tbrBooks;
+            const priorityOrder = ['alta', 'media', 'baja', 'pausa'];
+
+            const counts = { todos: allBooks.length, alta: 0, media: 0, baja: 0, pausa: 0 };
+            allBooks.forEach(b => {
+                const k = TBR_PRIORITIES[b.priority] ? b.priority : 'baja';
+                counts[k]++;
+            });
+
+            const filtered = tbrFilter === 'todos'
+                ? allBooks
+                : allBooks.filter(b => (TBR_PRIORITIES[b.priority] ? b.priority : 'baja') === tbrFilter);
+
+            const sortedBooks = sortTbrBooks(filtered);
+
+            // Botones de filtro por prioridad
+            let filtersHtml = `
+                <button type="button" data-tbr-filter="todos" class="tbr-filter-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    tbrFilter === 'todos' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }">
+                    <span>Todos</span>
+                    <span class="px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${tbrFilter === 'todos' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${counts.todos}</span>
+                </button>
+            `;
+
+            priorityOrder.forEach(key => {
+                const cfg = TBR_PRIORITIES[key];
+                const isActive = tbrFilter === key;
+                filtersHtml += `
+                    <button
+                        type="button"
+                        data-tbr-filter="${key}"
+                        class="tbr-filter-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer"
+                        style="background-color: ${isActive ? cfg.pillBg : '#FFFFFF'}; color: ${isActive ? cfg.pillText : '#334155'}; border-color: ${isActive ? cfg.borderLeft : '#E2E8F0'};"
+                    >
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${cfg.dot};"></span>
+                        <span>${cfg.label}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[11px] tabular-nums" style="background-color: ${cfg.pillBg}; color: ${cfg.pillText};">${counts[key]}</span>
+                    </button>
+                `;
+            });
+
             let rowsHtml = '';
             let mobileCardsHtml = '';
+
             if (sortedBooks.length === 0) {
                 rowsHtml = `
                     <tr>
@@ -136,11 +1160,7 @@
                     const pKey = TBR_PRIORITIES[book.priority] ? book.priority : 'baja';
                     const cfg = TBR_PRIORITIES[pKey];
                     const seriesStyle = getSeriesBadgeStyle(book.series, book.sagaKey);
-
-                    const optionsHtml = priorityOrder.map(k => `
-                        <option value="${k}" ${k === pKey ? 'selected' : ''}>${TBR_PRIORITIES[k].label}</option>
-                    `).join('');
-
+                    const optionsHtml = priorityOrder.map(k => `<option value="${k}" ${k === pKey ? 'selected' : ''}>${TBR_PRIORITIES[k].label}</option>`).join('');
                     const goodreadsCell = book.goodreads && book.goodreads !== '-'
                         ? `<span class="inline-flex items-center gap-1"><span aria-hidden="true" class="text-amber-500">⭐</span><span>${escapeHtml(book.goodreads)}</span></span>`
                         : `<span class="text-xs opacity-50">—</span>`;
@@ -152,33 +1172,20 @@
                                     type="checkbox"
                                     data-check-read="${escapeHtml(book.id)}"
                                     class="tbr-read-check w-4 h-4 rounded border-slate-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                                    title="Marcar como leído (sale de la TBR y añade el siguiente libro de su saga)"
+                                    title="Marcar como leído"
                                     aria-label="Marcar ${escapeHtml(book.title)} como leído"
                                 />
                             </td>
-                            <td class="py-3.5 px-2 text-center text-xs font-semibold opacity-60 tabular-nums w-10">
-                                ${idx + 1}
-                            </td>
-                            <td class="py-3.5 px-3 font-semibold leading-snug">
-                                ${escapeHtml(book.title)}
-                            </td>
+                            <td class="py-3.5 px-2 text-center text-xs font-semibold opacity-60 tabular-nums w-10">${idx + 1}</td>
+                            <td class="py-3.5 px-3 font-semibold leading-snug">${escapeHtml(book.title)}</td>
                             <td class="py-3.5 px-3 whitespace-nowrap">
-                                <span
-                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold shadow-2xs"
-                                    style="background-color: ${seriesStyle.bg}; color: ${seriesStyle.text};"
-                                >
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-black/10" style="background-color: ${seriesStyle.bg}; color: ${seriesStyle.text};">
                                     ${escapeHtml(book.series || 'Independiente')}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-3 font-medium" style="color: ${cfg.subText};">
-                                ${escapeHtml(book.author)}
-                            </td>
-                            <td class="py-3.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap">
-                                ${escapeHtml(book.pages)}
-                            </td>
-                            <td class="py-3.5 px-3 text-right font-medium tabular-nums whitespace-nowrap">
-                                ${goodreadsCell}
-                            </td>
+                            <td class="py-3.5 px-3 font-medium" style="color: ${cfg.subText};">${escapeHtml(book.author)}</td>
+                            <td class="py-3.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap">${escapeHtml(book.pages)}</td>
+                            <td class="py-3.5 px-3 text-right font-medium tabular-nums whitespace-nowrap">${goodreadsCell}</td>
                             <td class="py-3.5 px-3 text-right whitespace-nowrap">
                                 <select
                                     data-tbr-id="${escapeHtml(book.id)}"
@@ -190,20 +1197,8 @@
                             </td>
                             <td class="py-3.5 pl-2 pr-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
-                                    <button
-                                        type="button"
-                                        data-edit-tbr="${escapeHtml(book.id)}"
-                                        class="edit-tbr-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-slate-900/10 transition-colors cursor-pointer"
-                                        title="Editar libro"
-                                        aria-label="Editar ${escapeHtml(book.title)}"
-                                    >✏️</button>
-                                    <button
-                                        type="button"
-                                        data-delete-tbr="${escapeHtml(book.id)}"
-                                        class="delete-tbr-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-rose-100/80 transition-colors cursor-pointer"
-                                        title="Eliminar de la TBR"
-                                        aria-label="Eliminar ${escapeHtml(book.title)}"
-                                    >🗑️</button>
+                                    <button type="button" data-edit-tbr="${escapeHtml(book.id)}" class="edit-tbr-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-slate-900/10 transition-colors cursor-pointer" title="Editar libro">✏️</button>
+                                    <button type="button" data-delete-tbr="${escapeHtml(book.id)}" class="delete-tbr-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-rose-100/80 transition-colors cursor-pointer" title="Eliminar de la TBR">🗑️</button>
                                 </div>
                             </td>
                         </tr>
@@ -214,24 +1209,14 @@
                     const pKey = TBR_PRIORITIES[book.priority] ? book.priority : 'baja';
                     const cfg = TBR_PRIORITIES[pKey];
                     const seriesStyle = getSeriesBadgeStyle(book.series, book.sagaKey);
-                    const optionsHtml = priorityOrder.map(k => `
-                        <option value="${k}" ${k === pKey ? 'selected' : ''}>${TBR_PRIORITIES[k].label}</option>
-                    `).join('');
+                    const optionsHtml = priorityOrder.map(k => `<option value="${k}" ${k === pKey ? 'selected' : ''}>${TBR_PRIORITIES[k].label}</option>`).join('');
                     const grText = book.goodreads && book.goodreads !== '-' ? `⭐ ${escapeHtml(book.goodreads)}` : '';
 
                     return `
-                        <article
-                            class="rounded-2xl shadow-xs border border-slate-200/90 p-4 space-y-3"
-                            style="background-color: ${cfg.rowBg}; color: ${cfg.rowText}; border-left: 5px solid ${cfg.borderLeft};"
-                        >
+                        <article class="rounded-2xl shadow-xs border border-slate-200/90 p-4 space-y-3" style="background-color: ${cfg.rowBg}; color: ${cfg.rowText}; border-left: 5px solid ${cfg.borderLeft};">
                             <div class="flex items-start gap-3">
                                 <label class="pt-0.5 shrink-0 cursor-pointer" title="Marcar como leído">
-                                    <input
-                                        type="checkbox"
-                                        data-check-read="${escapeHtml(book.id)}"
-                                        class="tbr-read-check w-5 h-5 rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                                        aria-label="Marcar ${escapeHtml(book.title)} como leído"
-                                    />
+                                    <input type="checkbox" data-check-read="${escapeHtml(book.id)}" class="tbr-read-check w-5 h-5 rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer" aria-label="Marcar ${escapeHtml(book.title)} como leído" />
                                 </label>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-start justify-between gap-2">
@@ -240,10 +1225,7 @@
                                     </div>
                                     <p class="text-xs font-medium mt-0.5" style="color: ${cfg.subText};">${escapeHtml(book.author)}</p>
                                     <div class="flex flex-wrap items-center gap-2 mt-2">
-                                        <span
-                                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-black/10"
-                                            style="background-color: ${seriesStyle.bg}; color: ${seriesStyle.text};"
-                                        >
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-black/10" style="background-color: ${seriesStyle.bg}; color: ${seriesStyle.text};">
                                             ${escapeHtml(book.series || 'Independiente')}
                                         </span>
                                         <span class="text-xs font-semibold opacity-80 tabular-nums">${escapeHtml(book.pages)} págs.</span>
@@ -260,18 +1242,8 @@
                                     ${optionsHtml}
                                 </select>
                                 <div class="inline-flex items-center gap-1">
-                                    <button
-                                        type="button"
-                                        data-edit-tbr="${escapeHtml(book.id)}"
-                                        class="edit-tbr-btn p-2 rounded-xl bg-white/60 hover:bg-white border border-black/5 transition-colors cursor-pointer"
-                                        aria-label="Editar ${escapeHtml(book.title)}"
-                                    >✏️</button>
-                                    <button
-                                        type="button"
-                                        data-delete-tbr="${escapeHtml(book.id)}"
-                                        class="delete-tbr-btn p-2 rounded-xl bg-white/60 hover:bg-rose-100 border border-black/5 transition-colors cursor-pointer"
-                                        aria-label="Eliminar ${escapeHtml(book.title)}"
-                                    >🗑️</button>
+                                    <button type="button" data-edit-tbr="${escapeHtml(book.id)}" class="edit-tbr-btn p-2 rounded-xl bg-white/60 hover:bg-white border border-black/5 cursor-pointer" aria-label="Editar">✏️</button>
+                                    <button type="button" data-delete-tbr="${escapeHtml(book.id)}" class="delete-tbr-btn p-2 rounded-xl bg-white/60 hover:bg-rose-100 border border-black/5 cursor-pointer" aria-label="Eliminar">🗑️</button>
                                 </div>
                             </div>
                         </article>
@@ -290,11 +1262,7 @@
                                 Al marcar <strong>Leído</strong>, el libro se sincroniza con su saga y entra automáticamente el siguiente heredando su prioridad.
                             </p>
                         </div>
-                        <button
-                            id="tbrAddBookBtn"
-                            type="button"
-                            class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 rounded-xl hover:bg-slate-800 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                        >
+                        <button id="tbrAddBookBtn" type="button" class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 rounded-xl hover:bg-slate-800 shadow-xs transition-colors cursor-pointer whitespace-nowrap">
                             + Añadir libro
                         </button>
                     </div>
@@ -318,9 +1286,7 @@
                 </div>
 
                 <!-- Vista Tarjetas (iPhone / Móvil) -->
-                <div class="md:hidden space-y-3">
-                    ${mobileCardsHtml}
-                </div>
+                <div class="md:hidden space-y-3">${mobileCardsHtml}</div>
 
                 <!-- Vista Tabla (Tablet / Ordenador) -->
                 <div class="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
@@ -355,23 +1321,156 @@
                     renderTbrTab();
                 });
             }
-// ... existing code ...
+
+            container.querySelectorAll('.tbr-filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const f = btn.getAttribute('data-tbr-filter');
+                    tbrFilter = (tbrFilter === f && f !== 'todos') ? 'todos' : f;
+                    renderTbrTab();
+                });
+            });
+
+            container.querySelectorAll('.tbr-sort-th').forEach(th => {
+                th.addEventListener('click', () => {
+                    const key = th.getAttribute('data-sort');
+                    if (tbrSort.key === key) {
+                        tbrSort.dir = tbrSort.dir === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        tbrSort.key = key;
+                        tbrSort.dir = (key === 'pages' || key === 'goodreads') ? 'desc' : 'asc';
+                    }
+                    renderTbrTab();
+                });
+            });
+
+            container.querySelectorAll('.tbr-priority-select').forEach(sel => {
+                sel.addEventListener('change', (e) => {
+                    const id = e.target.getAttribute('data-tbr-id');
+                    const book = appState.tbrBooks.find(b => b.id === id);
+                    if (book) {
+                        book.priority = e.target.value;
+                        saveState();
+                        renderTbrTab();
+                    }
+                });
+            });
+
+            container.querySelectorAll('.tbr-read-check').forEach(chk => {
+                chk.addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        markTbrBookAsRead(e.target.getAttribute('data-check-read'));
+                    }
+                });
+            });
+
+            container.querySelectorAll('.edit-tbr-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    openBookModal('edit', 'tbr', btn.getAttribute('data-edit-tbr'));
+                });
+            });
+
+            container.querySelectorAll('.delete-tbr-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.getAttribute('data-delete-tbr');
+                    const idx = appState.tbrBooks.findIndex(b => b.id === id);
+                    if (idx === -1) return;
+                    const prev = JSON.parse(JSON.stringify(appState));
+                    const removed = appState.tbrBooks.splice(idx, 1)[0];
+                    saveState();
+                    renderAll();
+                    showToast(`«${removed.title}» eliminado de la TBR.`, () => {
+                        appState = prev;
+                        saveState();
+                        renderAll();
+                    });
+                });
+            });
+        }
+
+        /**
+         * =========================================================================
+         * 8. RENDERIZADO: PESTAÑAS DE SAGAS
+         * =========================================================================
+         */
+        function renderSagaTab(sagaId) {
+            const saga = getSagaById(sagaId);
+            if (!saga) {
+                activeTab = 'tbr';
+                renderAll();
+                return;
+            }
+
+            if (!sagaFilters[saga.id]) {
+                sagaFilters[saga.id] = { status: 'todos', subSaga: 'todas' };
+            }
+            const filter = sagaFilters[saga.id];
+
+            const totalBooks = saga.books.length;
+            let readBooks = 0;
+            let droppedBooks = 0;
+            let totalPages = 0;
+            let readPages = 0;
+            const subSagaSet = new Set();
+
+            saga.books.forEach(b => {
+                const p = parsePages(b.pages);
+                totalPages += p;
+                if (b.status === 'leido') {
+                    readBooks++;
+                    readPages += p;
+                } else if (b.status === 'dropped') {
+                    droppedBooks++;
+                }
+                if (b.subSaga) subSagaSet.add(b.subSaga);
+            });
+
+            const unreadBooks = totalBooks - readBooks - droppedBooks;
+            const pctBooks = totalBooks ? Math.round((readBooks / totalBooks) * 100) : 0;
+            const pctPages = totalPages ? Math.round((readPages / totalPages) * 100) : 0;
+            const hasSubSagas = subSagaSet.size > 0;
+
+            const filteredBooks = saga.books.filter(b => {
+                if (filter.status !== 'todos' && b.status !== filter.status) return false;
+                if (filter.subSaga !== 'todas' && b.subSaga !== filter.subSaga) return false;
+                return true;
+            });
+
+            const statusDefs = [
+                { key: 'todos', label: 'Todos', count: totalBooks },
+                { key: 'leido', label: 'Leído', count: readBooks },
+                { key: 'no_leido', label: 'No leído', count: unreadBooks },
+                { key: 'dropped', label: 'Dropped', count: droppedBooks }
+            ];
+
+            const statusBtnsHtml = statusDefs.map(f => {
+                const isActive = filter.status === f.key;
+                const activeCls = f.key === 'leido'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : (f.key === 'dropped' ? 'bg-rose-700 text-white border-rose-700' : 'bg-slate-900 text-white border-slate-900');
+                return `
+                    <button type="button" data-saga-status="${f.key}" class="saga-status-filter inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                        isActive ? activeCls : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }">
+                        <span>${f.label}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${f.count}</span>
+                    </button>
+                `;
+            }).join('');
+
+            const subSagaFilterHtml = hasSubSagas ? `
+                <select id="subSagaSelect" class="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl py-1.5 px-2.5 cursor-pointer">
+                    <option value="todas" ${filter.subSaga === 'todas' ? 'selected' : ''}>Todas las sub-sagas</option>
+                    ${Array.from(subSagaSet).map(ss => `<option value="${escapeHtml(ss)}" ${filter.subSaga === ss ? 'selected' : ''}>${escapeHtml(ss)}</option>`).join('')}
+                </select>
+            ` : '';
+
             const colSpan = hasSubSagas ? 9 : 8;
             let rowsHtml = '';
             let mobileCardsHtml = '';
+
             if (filteredBooks.length === 0) {
-                rowsHtml = `
-                    <tr>
-                        <td colspan="${colSpan}" class="py-12 px-4 text-center text-sm text-slate-500">
-                            No hay libros en esta vista. Usa «+ Añadir libro» para agregar títulos a esta lista.
-                        </td>
-                    </tr>
-                `;
-                mobileCardsHtml = `
-                    <div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-sm text-slate-500">
-                        No hay libros en esta vista. Usa «+ Añadir libro» para agregar títulos a esta lista.
-                    </div>
-                `;
+                rowsHtml = `<tr><td colspan="${colSpan}" class="py-12 px-4 text-center text-sm text-slate-500">No hay libros en esta vista. Usa «+ Añadir libro» para agregar títulos a esta lista.</td></tr>`;
+                mobileCardsHtml = `<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-sm text-slate-500">No hay libros en esta vista. Usa «+ Añadir libro» para agregar títulos a esta lista.</div>`;
             } else {
                 rowsHtml = filteredBooks.map(book => {
                     const isRead = book.status === 'leido';
@@ -389,11 +1488,7 @@
                     }
 
                     const tagHtml = book.tag
-                        ? `<span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                            book.tag.includes('Frank Herbert')
-                                ? 'bg-amber-100 text-amber-950 border border-amber-400'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }">${escapeHtml(book.tag)}</span>`
+                        ? `<span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">${escapeHtml(book.tag)}</span>`
                         : '';
 
                     const subSagaCell = hasSubSagas ? `
@@ -415,52 +1510,27 @@
 
                     return `
                         <tr style="${rowStyle}" class="hover:brightness-[0.98] transition-all">
-                            <td class="py-3.5 pl-4 pr-2 text-center font-semibold text-slate-500 tabular-nums w-12">
-                                ${escapeHtml(book.order)}
-                            </td>
+                            <td class="py-3.5 pl-4 pr-2 text-center font-semibold text-slate-500 tabular-nums w-12">${escapeHtml(book.order)}</td>
                             <td class="py-3.5 px-3">
                                 <span class="font-semibold text-slate-900 leading-snug ${isDropped ? 'line-through opacity-75' : ''}">${escapeHtml(book.title)}</span>
                                 ${tagHtml}
                             </td>
                             ${subSagaCell}
-                            <td class="py-3.5 px-3 text-slate-600 text-xs sm:text-sm">
-                                ${escapeHtml(book.author || saga.author || '—')}
-                            </td>
-                            <td class="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                                ${escapeHtml(book.pages)}
-                            </td>
-                            <td class="py-3.5 px-3 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap">
-                                ${goodreadsCell}
-                            </td>
+                            <td class="py-3.5 px-3 text-slate-600 text-xs sm:text-sm">${escapeHtml(book.author || saga.author || '—')}</td>
+                            <td class="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">${escapeHtml(book.pages)}</td>
+                            <td class="py-3.5 px-3 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap">${goodreadsCell}</td>
                             <td class="py-3.5 px-3 text-right whitespace-nowrap">
-                                <select
-                                    data-saga-book="${escapeHtml(book.id)}"
-                                    class="saga-book-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 ${selectClass}"
-                                >
+                                <select data-saga-book="${escapeHtml(book.id)}" class="saga-book-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 ${selectClass}">
                                     <option value="no_leido" ${book.status === 'no_leido' ? 'selected' : ''}>No leído</option>
                                     <option value="leido" ${book.status === 'leido' ? 'selected' : ''}>Leído</option>
                                     <option value="dropped" ${book.status === 'dropped' ? 'selected' : ''}>Dropped</option>
                                 </select>
                             </td>
-                            <td class="py-3.5 px-3 text-right whitespace-nowrap">
-                                ${tbrBtnHtml}
-                            </td>
+                            <td class="py-3.5 px-3 text-right whitespace-nowrap">${tbrBtnHtml}</td>
                             <td class="py-3.5 pl-2 pr-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
-                                    <button
-                                        type="button"
-                                        data-edit-book="${escapeHtml(book.id)}"
-                                        class="edit-saga-book-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-slate-900/10 transition-colors cursor-pointer"
-                                        title="Editar libro"
-                                        aria-label="Editar ${escapeHtml(book.title)}"
-                                    >✏️</button>
-                                    <button
-                                        type="button"
-                                        data-delete-book="${escapeHtml(book.id)}"
-                                        class="delete-saga-book-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-rose-100/80 transition-colors cursor-pointer"
-                                        title="Eliminar libro de esta lista"
-                                        aria-label="Eliminar ${escapeHtml(book.title)}"
-                                    >🗑️</button>
+                                    <button type="button" data-edit-book="${escapeHtml(book.id)}" class="edit-saga-book-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-slate-900/10 transition-colors cursor-pointer" title="Editar libro">✏️</button>
+                                    <button type="button" data-delete-book="${escapeHtml(book.id)}" class="delete-saga-book-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-rose-100/80 transition-colors cursor-pointer" title="Eliminar libro">🗑️</button>
                                 </div>
                             </td>
                         </tr>
@@ -515,10 +1585,7 @@
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-black/5">
                                 <div class="flex items-center gap-2">
-                                    <select
-                                        data-saga-book="${escapeHtml(book.id)}"
-                                        class="saga-book-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none ${selectClass}"
-                                    >
+                                    <select data-saga-book="${escapeHtml(book.id)}" class="saga-book-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none ${selectClass}">
                                         <option value="no_leido" ${book.status === 'no_leido' ? 'selected' : ''}>No leído</option>
                                         <option value="leido" ${book.status === 'leido' ? 'selected' : ''}>Leído</option>
                                         <option value="dropped" ${book.status === 'dropped' ? 'selected' : ''}>Dropped</option>
@@ -526,18 +1593,8 @@
                                     ${tbrBtnHtml}
                                 </div>
                                 <div class="inline-flex items-center gap-1">
-                                    <button
-                                        type="button"
-                                        data-edit-book="${escapeHtml(book.id)}"
-                                        class="edit-saga-book-btn p-2 rounded-xl bg-white/70 hover:bg-white border border-black/5 transition-colors cursor-pointer"
-                                        aria-label="Editar ${escapeHtml(book.title)}"
-                                    >✏️</button>
-                                    <button
-                                        type="button"
-                                        data-delete-book="${escapeHtml(book.id)}"
-                                        class="delete-saga-book-btn p-2 rounded-xl bg-white/70 hover:bg-rose-100 border border-black/5 transition-colors cursor-pointer"
-                                        aria-label="Eliminar ${escapeHtml(book.title)}"
-                                    >🗑️</button>
+                                    <button type="button" data-edit-book="${escapeHtml(book.id)}" class="edit-saga-book-btn p-2 rounded-xl bg-white/70 hover:bg-white border border-black/5 cursor-pointer" aria-label="Editar">✏️</button>
+                                    <button type="button" data-delete-book="${escapeHtml(book.id)}" class="delete-saga-book-btn p-2 rounded-xl bg-white/70 hover:bg-rose-100 border border-black/5 cursor-pointer" aria-label="Eliminar">🗑️</button>
                                 </div>
                             </div>
                         </article>
@@ -545,9 +1602,49 @@
                 }).join('');
             }
 
+            const container = document.getElementById('tabContent');
             container.innerHTML = `
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-4 sm:mb-5">
-<!-- ... existing code ... -->
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+                                <span>${escapeHtml(saga.icon || '📖')}</span>
+                                <span>${escapeHtml(saga.title)}</span>
+                            </h2>
+                            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">${escapeHtml(saga.author || 'Varios autores')} · ${totalBooks} libros</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="editListBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-xl hover:bg-slate-200 transition-colors cursor-pointer">
+                                ✏️ Editar lista
+                            </button>
+                            <button id="sagaAddBookBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 rounded-xl hover:bg-slate-800 transition-colors cursor-pointer">
+                                + Añadir libro
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Barras de progreso -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Libros leídos</span>
+                                <span class="font-semibold text-slate-900 tabular-nums">${readBooks} / ${totalBooks} (${pctBooks}%)</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div class="h-full rounded-full transition-all duration-300" style="width: ${pctBooks}%; background-color: ${saga.colorHex || '#10B981'};"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Páginas leídas</span>
+                                <span class="font-semibold text-slate-900 tabular-nums">${formatNumber(readPages)} / ${formatNumber(totalPages)} (${pctPages}%)</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div class="h-full rounded-full transition-all duration-300 bg-emerald-500" style="width: ${pctPages}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Filtros -->
                     <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                         <div class="flex flex-wrap items-center gap-2">${statusBtnsHtml}</div>
@@ -559,9 +1656,7 @@
                 </div>
 
                 <!-- Vista Tarjetas (iPhone / Móvil) -->
-                <div class="md:hidden space-y-3">
-                    ${mobileCardsHtml}
-                </div>
+                <div class="md:hidden space-y-3">${mobileCardsHtml}</div>
 
                 <!-- Vista Tabla (Tablet / Ordenador) -->
                 <div class="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
@@ -585,7 +1680,364 @@
                     </div>
                 </div>
             `;
-// ... existing code ...
+
+            document.getElementById('editListBtn').addEventListener('click', () => openListModal('edit', saga.id));
+            document.getElementById('sagaAddBookBtn').addEventListener('click', () => openBookModal('add', saga.id));
+
+            container.querySelectorAll('.saga-status-filter').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    filter.status = btn.getAttribute('data-saga-status');
+                    renderSagaTab(saga.id);
+                });
+            });
+
+            const subSel = document.getElementById('subSagaSelect');
+            if (subSel) {
+                subSel.addEventListener('change', (e) => {
+                    filter.subSaga = e.target.value;
+                    renderSagaTab(saga.id);
+                });
+            }
+
+            container.querySelectorAll('.saga-book-select').forEach(sel => {
+                sel.addEventListener('change', (e) => {
+                    updateSagaBookStatus(saga.id, e.target.getAttribute('data-saga-book'), e.target.value);
+                });
+            });
+
+            container.querySelectorAll('.add-to-tbr-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    addSagaBookToTbr(saga.id, btn.getAttribute('data-add-tbr'), 'baja');
+                    renderAll();
+                });
+            });
+
+            container.querySelectorAll('.edit-saga-book-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    openBookModal('edit', saga.id, btn.getAttribute('data-edit-book'));
+                });
+            });
+
+            container.querySelectorAll('.delete-saga-book-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const bId = btn.getAttribute('data-delete-book');
+                    const idx = saga.books.findIndex(b => b.id === bId);
+                    if (idx === -1) return;
+                    const prev = JSON.parse(JSON.stringify(appState));
+                    const removed = saga.books.splice(idx, 1)[0];
+                    appState.tbrBooks = appState.tbrBooks.filter(b => b.sagaBookId !== bId);
+                    saveState();
+                    renderAll();
+                    showToast(`«${removed.title}» eliminado de ${saga.shortName}.`, () => {
+                        appState = prev;
+                        saveState();
+                        renderAll();
+                    });
+                });
+            });
+        }
+
+        function renderActiveTab() {
+            if (activeTab === 'tbr') {
+                renderTbrTab();
+            } else {
+                renderSagaTab(activeTab);
+            }
+        }
+
+        function renderAll() {
+            renderGlobalStats();
+            renderMainTabs();
+            renderActiveTab();
+        }
+
+        /**
+         * =========================================================================
+         * 9. MODALES (AÑADIR/EDITAR LIBRO Y CREAR/EDITAR LISTA) + OPEN LIBRARY
+         * =========================================================================
+         */
+        function updateBookBadgePreview() {
+            const label = document.getElementById('bookSeriesInput').value.trim() || 'Vista previa';
+            const bg = document.getElementById('badgeBgColorInput').value;
+            const text = document.getElementById('badgeTextColorInput').value;
+            const preview = document.getElementById('badgeColorPreview');
+            preview.textContent = label;
+            preview.style.backgroundColor = bg;
+            preview.style.color = text;
+        }
+
+        function syncBadgePickersFromSeriesName() {
+            const label = document.getElementById('bookSeriesInput').value.trim();
+            const target = document.getElementById('bookTargetList').value;
+            const style = getSeriesBadgeStyle(label || 'Independiente', target !== 'tbr' ? target : null);
+            document.getElementById('badgeBgColorInput').value = style.bg;
+            document.getElementById('badgeTextColorInput').value = style.text;
+            updateBookBadgePreview();
+        }
+
+        function toggleBookModalFields() {
+            const target = document.getElementById('bookTargetList').value;
+            const isTbr = target === 'tbr';
+            document.getElementById('tbrOnlyFields').classList.toggle('hidden', !isTbr);
+            document.getElementById('sagaOnlyFields').classList.toggle('hidden', isTbr);
+            document.getElementById('bookSeriesLabel').textContent = isTbr ? 'Saga / Trilogía' : 'Sub-saga (opcional)';
+        }
+
+        function openBookModal(mode, listId, bookId = null) {
+            const modal = document.getElementById('bookModal');
+            const targetSelect = document.getElementById('bookTargetList');
+            const olResults = document.getElementById('openLibraryResults');
+            olResults.classList.add('hidden');
+            olResults.innerHTML = '';
+            badgeColorEditedInModal = false;
+
+            targetSelect.innerHTML = `<option value="tbr">📚 TBR — Pendientes de lectura</option>` +
+                appState.sagas.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.icon || '📖')} ${escapeHtml(s.shortName)}</option>`).join('');
+
+            document.getElementById('bookEditMode').value = mode;
+            document.getElementById('bookEditId').value = bookId || '';
+            document.getElementById('bookEditSourceList').value = listId;
+            targetSelect.value = listId;
+            document.getElementById('bookTargetListWrapper').classList.toggle('hidden', mode === 'edit');
+
+            if (mode === 'add') {
+                document.getElementById('bookModalTitle').textContent = '+ Añadir libro';
+                document.getElementById('bookTitleInput').value = '';
+                const saga = listId !== 'tbr' ? getSagaById(listId) : null;
+                document.getElementById('bookAuthorInput').value = saga ? (saga.author || '') : '';
+                document.getElementById('bookPagesInput').value = '';
+                document.getElementById('bookGoodreadsInput').value = '';
+                document.getElementById('bookSeriesInput').value = listId === 'tbr' ? 'Independiente' : '';
+                document.getElementById('bookPriorityInput').value = 'baja';
+                document.getElementById('bookOrderInput').value = saga ? (saga.books.length + 1) : 1;
+                document.getElementById('bookStatusInput').value = 'no_leido';
+                document.getElementById('bookTagInput').value = '';
+            } else {
+                document.getElementById('bookModalTitle').textContent = '✏️ Editar libro';
+                if (listId === 'tbr') {
+                    const book = appState.tbrBooks.find(b => b.id === bookId);
+                    if (!book) return;
+                    document.getElementById('bookTitleInput').value = book.title || '';
+                    document.getElementById('bookAuthorInput').value = book.author || '';
+                    document.getElementById('bookPagesInput').value = book.pages || '';
+                    document.getElementById('bookGoodreadsInput').value = book.goodreads || '';
+                    document.getElementById('bookSeriesInput').value = book.series || '';
+                    document.getElementById('bookPriorityInput').value = book.priority || 'baja';
+                } else {
+                    const saga = getSagaById(listId);
+                    const book = saga ? saga.books.find(b => b.id === bookId) : null;
+                    if (!book) return;
+                    document.getElementById('bookTitleInput').value = book.title || '';
+                    document.getElementById('bookAuthorInput').value = book.author || saga.author || '';
+                    document.getElementById('bookPagesInput').value = book.pages || '';
+                    document.getElementById('bookGoodreadsInput').value = book.goodreads || '';
+                    document.getElementById('bookSeriesInput').value = book.subSaga || '';
+                    document.getElementById('bookOrderInput').value = book.order ?? 1;
+                    document.getElementById('bookStatusInput').value = book.status || 'no_leido';
+                    document.getElementById('bookTagInput').value = book.tag || '';
+                }
+            }
+
+            toggleBookModalFields();
+            syncBadgePickersFromSeriesName();
+            modal.classList.remove('hidden');
+        }
+
+        function closeBookModal() {
+            document.getElementById('bookModal').classList.add('hidden');
+        }
+
+        async function searchOpenLibrary() {
+            const query = document.getElementById('bookTitleInput').value.trim();
+            if (!query) {
+                showToast('Escribe un título primero para buscar.');
+                return;
+            }
+            const btn = document.getElementById('searchOpenLibraryBtn');
+            const resultsBox = document.getElementById('openLibraryResults');
+            btn.disabled = true;
+            btn.textContent = '⏳...';
+            resultsBox.classList.remove('hidden');
+            resultsBox.innerHTML = '<div class="p-3 text-slate-500">Buscando en Open Library...</div>';
+
+            try {
+                const res = await fetch(`https://openlibrary.org/search.json?title=${encodeURIComponent(query)}&limit=5`);
+                if (!res.ok) throw new Error('Error de red');
+                const data = await res.json();
+                const docs = data.docs || [];
+
+                if (docs.length === 0) {
+                    resultsBox.innerHTML = '<div class="p-3 text-slate-500">No se encontraron resultados. Puedes rellenar los datos a mano.</div>';
+                    return;
+                }
+
+                resultsBox.innerHTML = '';
+                docs.forEach(doc => {
+                    const title = doc.title || query;
+                    const author = (doc.author_name && doc.author_name[0]) ? doc.author_name[0] : '';
+                    const pages = doc.number_of_pages_median ? String(doc.number_of_pages_median) : '';
+                    const year = doc.first_publish_year ? ` (${doc.first_publish_year})` : '';
+
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = 'w-full text-left px-3 py-2 hover:bg-slate-200/70 transition-colors cursor-pointer flex justify-between items-center gap-2';
+                    item.innerHTML = `
+                        <div class="min-w-0">
+                            <div class="font-semibold text-slate-800 truncate">${escapeHtml(title)}${escapeHtml(year)}</div>
+                            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(author || 'Autor desconocido')}</div>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-600 shrink-0">${pages ? pages + ' págs.' : '—'}</span>
+                    `;
+                    item.addEventListener('click', () => {
+                        document.getElementById('bookTitleInput').value = title;
+                        if (author) document.getElementById('bookAuthorInput').value = author;
+                        if (pages) document.getElementById('bookPagesInput').value = pages;
+                        resultsBox.classList.add('hidden');
+                    });
+                    resultsBox.appendChild(item);
+                });
+            } catch (e) {
+                resultsBox.innerHTML = '<div class="p-3 text-rose-600">No se pudo conectar con Open Library. Puedes rellenar los datos manualmente.</div>';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🔍 Buscar';
+            }
+        }
+
+        function updateListBadgePreview() {
+            const label = document.getElementById('listShortNameInput').value.trim() || 'Etiqueta';
+            const preview = document.getElementById('listBadgePreview');
+            preview.textContent = label;
+            preview.style.backgroundColor = document.getElementById('listBadgeBgInput').value;
+            preview.style.color = document.getElementById('listBadgeTextInput').value;
+        }
+
+        function openListModal(mode, sagaId = null) {
+            const modal = document.getElementById('listModal');
+            document.getElementById('listEditMode').value = mode;
+            document.getElementById('listEditId').value = sagaId || '';
+            const deleteBtn = document.getElementById('triggerDeleteListBtn');
+
+            if (mode === 'add') {
+                document.getElementById('listModalTitle').textContent = '+ Nueva lista';
+                document.getElementById('listIconInput').value = '📖';
+                document.getElementById('listShortNameInput').value = '';
+                document.getElementById('listTitleInput').value = '';
+                document.getElementById('listAuthorInput').value = '';
+                document.getElementById('listColorInput').value = '#3B82F6';
+                document.getElementById('listBadgeBgInput').value = '#DBEAFE';
+                document.getElementById('listBadgeTextInput').value = '#1E40AF';
+                deleteBtn.classList.add('hidden');
+            } else {
+                const saga = getSagaById(sagaId);
+                if (!saga) return;
+                document.getElementById('listModalTitle').textContent = '✏️ Editar lista';
+                document.getElementById('listIconInput').value = saga.icon || '📖';
+                document.getElementById('listShortNameInput').value = saga.shortName || '';
+                document.getElementById('listTitleInput').value = saga.title || '';
+                document.getElementById('listAuthorInput').value = saga.author || '';
+                document.getElementById('listColorInput').value = saga.colorHex || '#3B82F6';
+                const style = getSeriesBadgeStyle(saga.shortName, saga.id);
+                document.getElementById('listBadgeBgInput').value = style.bg;
+                document.getElementById('listBadgeTextInput').value = style.text;
+                deleteBtn.classList.remove('hidden');
+            }
+
+            updateListBadgePreview();
+            modal.classList.remove('hidden');
+        }
+
+        function closeListModal() {
+            document.getElementById('listModal').classList.add('hidden');
+        }
+
+        /**
+         * =========================================================================
+         * 10. EXPORTAR / IMPORTAR JSON Y CSV
+         * =========================================================================
+         */
+        function exportJson() {
+            const payload = {
+                version: 5,
+                exportedAt: new Date().toISOString(),
+                tbrBooks: appState.tbrBooks,
+                sagas: appState.sagas,
+                customBadgeColors: appState.customBadgeColors
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `mi_biblioteca_backup_${dateStr}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON descargado.');
+        }
+
+        function importJsonFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.version >= 5 && Array.isArray(data.tbrBooks) && Array.isArray(data.sagas)) {
+                        appState = {
+                            version: 5,
+                            tbrBooks: data.tbrBooks,
+                            sagas: data.sagas,
+                            customBadgeColors: data.customBadgeColors || createDefaultCustomBadgeColors()
+                        };
+                    } else if (data.sagaStatus) {
+                        // Retrocompatibilidad con backups v1–v4
+                        const freshSagas = createDefaultSagas();
+                        freshSagas.forEach(s => {
+                            s.books.forEach(b => {
+                                if (data.sagaStatus[b.id]) b.status = data.sagaStatus[b.id];
+                            });
+                        });
+                        appState = {
+                            version: 5,
+                            tbrBooks: Array.isArray(data.tbrBooks) ? data.tbrBooks : createDefaultTbrBooks(),
+                            sagas: freshSagas,
+                            customBadgeColors: createDefaultCustomBadgeColors()
+                        };
+                    } else {
+                        throw new Error('Formato no reconocido');
+                    }
+                    saveState();
+                    activeTab = 'tbr';
+                    renderAll();
+                    showToast('✅ Backup importado correctamente.');
+                } catch (err) {
+                    showToast('❌ El archivo JSON no es válido.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function exportCsv() {
+            const rows = [['Lista', 'Orden', 'Libro', 'Saga/Sub-saga', 'Autor', 'Páginas', 'Goodreads', 'Estado/Prioridad']];
+            appState.tbrBooks.forEach((b, i) => {
+                rows.push(['TBR', i + 1, b.title, b.series || '', b.author || '', b.pages || '', b.goodreads || '', (TBR_PRIORITIES[b.priority] || TBR_PRIORITIES.baja).label]);
+            });
+            appState.sagas.forEach(s => {
+                s.books.forEach(b => {
+                    const st = b.status === 'leido' ? 'Leído' : (b.status === 'dropped' ? 'Dropped' : 'No leído');
+                    rows.push([s.title, b.order, b.title, b.subSaga || '', b.author || s.author || '', b.pages || '', b.goodreads || '', st]);
+                });
+            });
+
+            const csvContent = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mi_biblioteca_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Archivo CSV exportado.');
+        }
+
         /**
          * =========================================================================
          * 11. SOPORTE PWA PARA IPHONE (ICONO DINÁMICO + MANIFEST)
@@ -593,32 +2045,27 @@
          */
         function initPwaSupport() {
             try {
-                // Genera un icono PNG de 180x180 para la pantalla de inicio de iPhone
                 const canvas = document.createElement('canvas');
                 canvas.width = 180;
                 canvas.height = 180;
                 const ctx = canvas.getContext('2d');
 
-                // Fondo degradado oscuro elegante
                 const grad = ctx.createLinearGradient(0, 0, 180, 180);
                 grad.addColorStop(0, '#0F172A');
                 grad.addColorStop(1, '#1E293B');
                 ctx.fillStyle = grad;
                 ctx.fillRect(0, 0, 180, 180);
 
-                // Libro estilizado en el centro
                 ctx.fillStyle = '#F8FAFC';
                 ctx.beginPath();
                 ctx.roundRect(42, 34, 96, 112, 14);
                 ctx.fill();
 
-                // Lomo azul índigo
                 ctx.fillStyle = '#3B82F6';
                 ctx.beginPath();
                 ctx.roundRect(42, 34, 22, 112, [14, 0, 0, 14]);
                 ctx.fill();
 
-                // Marcapáginas dorado
                 ctx.fillStyle = '#F59E0B';
                 ctx.beginPath();
                 ctx.moveTo(104, 34);
@@ -629,7 +2076,6 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // Líneas decorativas en la portada
                 ctx.fillStyle = '#CBD5E1';
                 ctx.fillRect(74, 96, 48, 7);
                 ctx.fillRect(74, 112, 34, 7);
@@ -640,7 +2086,6 @@
                 if (appleIcon) appleIcon.href = iconUrl;
                 if (favIcon) favIcon.href = iconUrl;
 
-                // Manifest dinámico para modo app independiente
                 const manifest = {
                     name: 'Mi Biblioteca — TBR y Sagas',
                     short_name: 'Mi Biblioteca',
@@ -653,9 +2098,7 @@
                 const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
                 const manifestLink = document.getElementById('pwaManifest');
                 if (manifestLink) manifestLink.href = URL.createObjectURL(manifestBlob);
-            } catch (e) {
-                // Ignorar si canvas no está disponible
-            }
+            } catch (e) {}
         }
 
         /**
@@ -666,8 +2109,33 @@
         document.addEventListener('DOMContentLoaded', () => {
             initPwaSupport();
             loadState();
-            renderActiveTab();
-// ... existing code ...
+            renderAll();
+
+            // Exportar / Importar
+            document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+            document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+            const importInput = document.getElementById('importJsonInput');
+            document.getElementById('importJsonBtn').addEventListener('click', () => importInput.click());
+            importInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    importJsonFile(e.target.files[0]);
+                    e.target.value = '';
+                }
+            });
+
+            // Reiniciar datos (confirmación en línea)
+            const resetTrigger = document.getElementById('resetTriggerBtn');
+            const resetBox = document.getElementById('resetConfirmBox');
+            resetTrigger.addEventListener('click', () => {
+                resetTrigger.classList.add('hidden');
+                resetBox.classList.remove('hidden');
+                resetBox.classList.add('inline-flex');
+            });
+            document.getElementById('cancelResetBtn').addEventListener('click', () => {
+                resetBox.classList.add('hidden');
+                resetBox.classList.remove('inline-flex');
+                resetTrigger.classList.remove('hidden');
+            });
             document.getElementById('confirmResetBtn').addEventListener('click', () => {
                 appState = {
                     version: 5,
@@ -677,4 +2145,234 @@
                 };
                 saveState();
                 activeTab = 'tbr';
-// ... existing code ...
+                resetBox.classList.add('hidden');
+                resetBox.classList.remove('inline-flex');
+                resetTrigger.classList.remove('hidden');
+                renderAll();
+                showToast('Datos restaurados al backup inicial.');
+            });
+
+            // Modal Libro
+            document.getElementById('closeBookModalBtn').addEventListener('click', closeBookModal);
+            document.getElementById('cancelBookModalBtn').addEventListener('click', closeBookModal);
+            document.getElementById('bookTargetList').addEventListener('change', () => {
+                toggleBookModalFields();
+                if (!badgeColorEditedInModal) syncBadgePickersFromSeriesName();
+            });
+            document.getElementById('bookSeriesInput').addEventListener('input', () => {
+                if (!badgeColorEditedInModal) {
+                    syncBadgePickersFromSeriesName();
+                } else {
+                    updateBookBadgePreview();
+                }
+            });
+            document.getElementById('badgeBgColorInput').addEventListener('input', () => {
+                badgeColorEditedInModal = true;
+                updateBookBadgePreview();
+            });
+            document.getElementById('badgeTextColorInput').addEventListener('input', () => {
+                badgeColorEditedInModal = true;
+                updateBookBadgePreview();
+            });
+            document.getElementById('resetBadgeColorBtn').addEventListener('click', () => {
+                const label = document.getElementById('bookSeriesInput').value.trim();
+                if (label && appState.customBadgeColors[label]) {
+                    delete appState.customBadgeColors[label];
+                }
+                badgeColorEditedInModal = false;
+                syncBadgePickersFromSeriesName();
+            });
+            document.getElementById('searchOpenLibraryBtn').addEventListener('click', searchOpenLibrary);
+
+            document.getElementById('bookForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const mode = document.getElementById('bookEditMode').value;
+                const editId = document.getElementById('bookEditId').value;
+                const sourceList = document.getElementById('bookEditSourceList').value;
+                const targetList = mode === 'add' ? document.getElementById('bookTargetList').value : sourceList;
+
+                const title = document.getElementById('bookTitleInput').value.trim();
+                const author = document.getElementById('bookAuthorInput').value.trim();
+                const pages = document.getElementById('bookPagesInput').value.trim() || '0';
+                const goodreads = document.getElementById('bookGoodreadsInput').value.trim() || '-';
+                const seriesVal = document.getElementById('bookSeriesInput').value.trim();
+
+                if (!title || !author) return;
+
+                if (badgeColorEditedInModal && seriesVal) {
+                    appState.customBadgeColors[seriesVal] = {
+                        bg: document.getElementById('badgeBgColorInput').value,
+                        text: document.getElementById('badgeTextColorInput').value
+                    };
+                }
+
+                if (targetList === 'tbr') {
+                    const priority = document.getElementById('bookPriorityInput').value;
+                    if (mode === 'add') {
+                        appState.tbrBooks.push({
+                            id: `tbr-custom-${Date.now()}`,
+                            title,
+                            series: seriesVal || 'Independiente',
+                            author,
+                            pages,
+                            pagesNum: parsePages(pages),
+                            goodreads,
+                            priority,
+                            sagaKey: null,
+                            sagaBookId: null
+                        });
+                        showToast(`«${title}» añadido a la TBR.`);
+                    } else {
+                        const book = appState.tbrBooks.find(b => b.id === editId);
+                        if (book) {
+                            book.title = title;
+                            book.author = author;
+                            book.pages = pages;
+                            book.pagesNum = parsePages(pages);
+                            book.goodreads = goodreads;
+                            book.series = seriesVal || 'Independiente';
+                            book.priority = priority;
+                            // Sincronizar con libro de saga si está vinculado
+                            if (book.sagaKey && book.sagaBookId) {
+                                const saga = getSagaById(book.sagaKey);
+                                const sBook = saga ? saga.books.find(x => x.id === book.sagaBookId) : null;
+                                if (sBook) {
+                                    sBook.title = title;
+                                    sBook.author = author;
+                                    sBook.pages = pages;
+                                    sBook.pagesNum = parsePages(pages);
+                                    sBook.goodreads = goodreads;
+                                }
+                            }
+                            showToast(`«${title}» actualizado.`);
+                        }
+                    }
+                } else {
+                    const saga = getSagaById(targetList);
+                    if (!saga) return;
+                    const orderVal = Number(document.getElementById('bookOrderInput').value) || (saga.books.length + 1);
+                    const statusVal = document.getElementById('bookStatusInput').value;
+                    const tagVal = document.getElementById('bookTagInput').value.trim();
+
+                    if (mode === 'add') {
+                        saga.books.push({
+                            id: `${saga.id}-${Date.now()}`,
+                            order: orderVal,
+                            title,
+                            author,
+                            subSaga: seriesVal,
+                            pages,
+                            pagesNum: parsePages(pages),
+                            goodreads,
+                            status: statusVal,
+                            tag: tagVal
+                        });
+                        saga.books.sort((a, b) => Number(a.order) - Number(b.order));
+                        showToast(`«${title}» añadido a ${saga.shortName}.`);
+                    } else {
+                        const book = saga.books.find(b => b.id === editId);
+                        if (book) {
+                            book.order = orderVal;
+                            book.title = title;
+                            book.author = author;
+                            book.subSaga = seriesVal;
+                            book.pages = pages;
+                            book.pagesNum = parsePages(pages);
+                            book.goodreads = goodreads;
+                            book.status = statusVal;
+                            book.tag = tagVal;
+                            saga.books.sort((a, b) => Number(a.order) - Number(b.order));
+                            // Sincronizar con TBR si está ahí
+                            const tbrBook = appState.tbrBooks.find(t => t.sagaBookId === book.id);
+                            if (tbrBook) {
+                                tbrBook.title = title;
+                                tbrBook.author = author;
+                                tbrBook.pages = pages;
+                                tbrBook.pagesNum = parsePages(pages);
+                                tbrBook.goodreads = goodreads;
+                                if (seriesVal) tbrBook.series = seriesVal;
+                            }
+                            showToast(`«${title}» actualizado.`);
+                        }
+                    }
+                }
+
+                saveState();
+                closeBookModal();
+                renderAll();
+            });
+
+            // Modal Lista
+            document.getElementById('closeListModalBtn').addEventListener('click', closeListModal);
+            document.getElementById('cancelListModalBtn').addEventListener('click', closeListModal);
+            document.getElementById('listShortNameInput').addEventListener('input', updateListBadgePreview);
+            document.getElementById('listBadgeBgInput').addEventListener('input', updateListBadgePreview);
+            document.getElementById('listBadgeTextInput').addEventListener('input', updateListBadgePreview);
+
+            document.getElementById('triggerDeleteListBtn').addEventListener('click', () => {
+                const editId = document.getElementById('listEditId').value;
+                const idx = appState.sagas.findIndex(s => s.id === editId);
+                if (idx === -1) return;
+                const prev = JSON.parse(JSON.stringify(appState));
+                const removed = appState.sagas.splice(idx, 1)[0];
+                appState.tbrBooks = appState.tbrBooks.filter(b => b.sagaKey !== editId);
+                activeTab = 'tbr';
+                saveState();
+                closeListModal();
+                renderAll();
+                showToast(`Lista «${removed.shortName}» eliminada.`, () => {
+                    appState = prev;
+                    saveState();
+                    renderAll();
+                });
+            });
+
+            document.getElementById('listForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const mode = document.getElementById('listEditMode').value;
+                const editId = document.getElementById('listEditId').value;
+                const icon = document.getElementById('listIconInput').value.trim() || '📖';
+                const shortName = document.getElementById('listShortNameInput').value.trim();
+                const title = document.getElementById('listTitleInput').value.trim();
+                const author = document.getElementById('listAuthorInput').value.trim();
+                const colorHex = document.getElementById('listColorInput').value;
+                const badgeBg = document.getElementById('listBadgeBgInput').value;
+                const badgeText = document.getElementById('listBadgeTextInput').value;
+
+                if (!shortName || !title) return;
+
+                appState.customBadgeColors[shortName] = { bg: badgeBg, text: badgeText };
+
+                if (mode === 'add') {
+                    const newId = `lista-${Date.now()}`;
+                    appState.sagas.push({
+                        id: newId,
+                        shortName,
+                        icon,
+                        title,
+                        author,
+                        colorHex,
+                        books: []
+                    });
+                    activeTab = newId;
+                    showToast(`Lista «${shortName}» creada.`);
+                } else {
+                    const saga = getSagaById(editId);
+                    if (saga) {
+                        saga.icon = icon;
+                        saga.shortName = shortName;
+                        saga.title = title;
+                        saga.author = author;
+                        saga.colorHex = colorHex;
+                        showToast(`Lista «${shortName}» actualizada.`);
+                    }
+                }
+
+                saveState();
+                closeListModal();
+                renderAll();
+            });
+        });
+    </script>
+</body>
+</html>
