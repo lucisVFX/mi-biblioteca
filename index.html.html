@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>📚 Mi Biblioteca — TBR y Sagas</title>
+
+    <!-- Configuración PWA para iPhone (iOS Safari) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Mi Biblioteca">
+    <meta name="theme-color" content="#F8FAFC">
+    <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="">
+    <link id="faviconIcon" rel="icon" type="image/png" href="">
+    <link id="pwaManifest" rel="manifest" href="">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Ergonomía táctil y zonas seguras en iPhone (Dynamic Island / barra inferior) */
+        html {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-text-size-adjust: 100%;
+        }
+        body {
+            padding-top: max(1.25rem, env(safe-area-inset-top));
+            padding-bottom: max(2rem, env(safe-area-inset-bottom));
+            padding-left: max(0.75rem, env(safe-area-inset-left));
+            padding-right: max(0.75rem, env(safe-area-inset-right));
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Evita el zoom automático de iOS al pulsar campos de texto */
+        @media (max-width: 640px) {
+            input[type="text"],
+            input[type="number"],
+            select {
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 font-sans antialiased min-h-screen sm:px-6 lg:px-8">
+
+    <!-- Contenedor de notificaciones Toast -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md w-[calc(100%-2rem)] sm:w-auto pointer-events-none" style="bottom: max(1rem, env(safe-area-inset-bottom));"></div>
+<!-- ... existing code ... -->
+        <!-- Barra de pestañas + botón "+ Nueva lista" -->
+        <nav aria-label="Listas de lectura" class="mb-5">
+            <div id="mainTabsContainer" class="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center gap-1.5 p-2 bg-slate-200/70 rounded-2xl">
+                <!-- Pestañas generadas dinámicamente -->
+            </div>
+        </nav>
+
+        <!-- Contenido dinámico de la pestaña activa -->
+        <section id="tabContent" aria-live="polite"></section>
+<!-- ... existing code ... -->
+                {
+                    id: 'dune',
+                    shortName: 'Dune',
+                    icon: '🏜️',
+                    title: 'Dune',
+                    author: 'Frank Herbert / Brian Herbert & K.J. Anderson',
+                    colorHex: '#B45309',
+                    books: [
+                        { id: 'dune-1', order: 1, title: 'Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '784', pagesNum: 784, goodreads: '4,28', status: 'leido', tag: '' },
+                        { id: 'dune-2', order: 2, title: 'El mesías de Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '304', pagesNum: 304, goodreads: '3,90', status: 'leido', tag: '' },
+                        { id: 'dune-3', order: 3, title: 'Hijos de Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '592', pagesNum: 592, goodreads: '3,96', status: 'leido', tag: '' },
+                        { id: 'dune-4', order: 4, title: 'Dios Emperador de Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '560', pagesNum: 560, goodreads: '3,89', status: 'no_leido', tag: '' },
+                        { id: 'dune-5', order: 5, title: 'Herejes de Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '608', pagesNum: 608, goodreads: '3,88', status: 'no_leido', tag: '' },
+                        { id: 'dune-6', order: 6, title: 'Casa Capitular Dune', author: 'Frank Herbert', subSaga: 'Saga Original', pages: '576', pagesNum: 576, goodreads: '3,91', status: 'no_leido', tag: '' },
+                        { id: 'dune-7', order: 7, title: 'Cazadores de Dune', author: 'Brian Herbert & K.J. Anderson', subSaga: 'Secuelas', pages: '560', pagesNum: 560, goodreads: '3,66', status: 'no_leido', tag: '' },
+// ... existing code ...
+        function createDefaultCustomBadgeColors() {
+            return {
+                'Historia Targaryen': {
+                    bg: '#f2c9e1',
+                    text: '#510606'
+                }
+            };
+        }
+
+        /**
+         * =========================================================================
+         * 3. ESTADO GLOBAL Y PERSISTENCIA (mi_biblioteca_v5)
+         * =========================================================================
+         */
+        const STORAGE_KEY = 'mi_biblioteca_v5';
+// ... existing code ...
+            appState = {
+                version: 5,
+                tbrBooks: createDefaultTbrBooks(),
+                sagas: createDefaultSagas(),
+                customBadgeColors: createDefaultCustomBadgeColors()
+            };
+        }
+// ... existing code ...
+            let rowsHtml = '';
+            let mobileCardsHtml = '';
+            if (sortedBooks.length === 0) {
+                rowsHtml = `
+                    <tr>
+                        <td colspan="9" class="py-12 px-4 text-center text-sm text-slate-500">
+                            No hay libros en esta vista. Usa «+ Añadir libro» o pulsa «+ TBR» desde cualquier saga.
+                        </td>
+                    </tr>
+                `;
+                mobileCardsHtml = `
+                    <div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-sm text-slate-500">
+                        No hay libros en esta vista. Usa «+ Añadir libro» o pulsa «+ TBR» desde cualquier saga.
+                    </div>
+                `;
+            } else {
+                rowsHtml = sortedBooks.map((book, idx) => {
+                    const pKey = TBR_PRIORITIES[book.priority] ? book.priority : 'baja';
+                    const cfg = TBR_PRIORITIES[pKey];
+                    const seriesStyle = getSeriesBadgeStyle(book.series, book.sagaKey);
+
+                    const optionsHtml = priorityOrder.map(k => `
+                        <option value="${k}" ${k === pKey ? 'selected' : ''}>${TBR_PRIORITIES[k].label}</option>
+                    `).join('');
+
+                    const goodreadsCell = book.goodreads && book.goodreads !== '-'
+                        ? `<span class="inline-flex items-center gap-1"><span aria-hidden="true" class="text-amber-500">⭐</span><span>${escapeHtml(book.goodreads)}</span></span>`
+                        : `<span class="text-xs opacity-50">—</span>`;
+
+                    return `
+                        <tr style="background-color: ${cfg.rowBg}; color: ${cfg.rowText}; border-left: 4px solid ${cfg.borderLeft};" class="transition-colors">
+                            <td class="py-3.5 pl-4 pr-2 text-center w-12">
+                                <input
+                                    type="checkbox"
+                                    data-check-read="${escapeHtml(book.id)}"
+                                    class="tbr-read-check w-4 h-4 rounded border-slate-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                    title="Marcar como leído (sale de la TBR y añade el siguiente libro de su saga)"
+                                    aria-label="Marcar ${escapeHtml(book.title)} como leído"
+                                />
+                            </td>
+                            <td class="py-3.5 px-2 text-center text-xs font-semibold opacity-60 tabular-nums w-10">
+                                ${idx + 1}
+                            </td>
+                            <td class="py-3.5 px-3 font-semibold leading-snug">
+                                ${escapeHtml(book.title)}
+                            </td>
+                            <td class="py-3.5 px-3 whitespace-nowrap">
+                                <span
+                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold shadow-2xs"
+                                    style="background-color: ${seriesStyle.bg}; color: ${seriesStyle.text};"
+                                >
+                                    ${escapeHtml(book.series || 'Independiente')}
+                                </span>
+                            </td>
+                            <td class="py-3.5 px-3 font-medium" style="color: ${cfg.subText};">
+                                ${escapeHtml(book.author)}
+                            </td>
+                            <td class="py-3.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                                ${escapeHtml(book.pages)}
+                            </td>
+                            <td class="py-3.5 px-3 text-right font-medium tabular-nums whitespace-nowrap">
+                                ${goodreadsCell}
+                            </td>
+                            <td class="py-3.5 px-3 text-right whitespace-nowrap">
+                                <select
+                                    data-tbr-id="${escapeHtml(book.id)}"
+                                    class="tbr-priority-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-slate-500"
+                                    style="background-color: ${cfg.pillBg}; color: ${cfg.pillText}; border-color: ${cfg.pillBorder};"
+                                >
+                                    ${optionsHtml}
+                                </select>
+                            </td>
+                            <td class="py-3.5 pl-2 pr-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        data-edit-tbr="${escapeHtml(book.id)}"
+                                        class="edit-tbr-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-slate-900/10 transition-colors cursor-pointer"
+                                        title="Editar libro"
+                                        aria-label="Editar ${escapeHtml(book.title)}"
+                                    >✏️</button>
+                                    <button
+                                        type="button"
+                                        data-delete-tbr="${escapeHtml(book.id)}"
+                                        class="delete-tbr-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-rose-100/80 transition-colors cursor-pointer"
+                                        title="Eliminar de la TBR"
+                                        aria-label="Eliminar ${escapeHtml(book.title)}"
+                                    >🗑️</button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                mobileCardsHtml = sortedBooks.map((book, idx) => {
+                    const pKey = TBR_PRIORITIES[book.priority] ? book.priority : 'baja';
+                    const cfg = TBR_PRIORITIES[pKey];
+                    const seriesStyle = getSeriesBadgeStyle(book.series, book.sagaKey);
+                    const optionsHtml = priorityOrder.map(k => `
+                        <option value="${k}" ${k === pKey ? 'selected' : ''}>${TBR_PRIORITIES[k].label}</option>
+                    `).join('');
+                    const grText = book.goodreads && book.goodreads !== '-' ? `⭐ ${escapeHtml(book.goodreads)}` : '';
+
+                    return `
+                        <article
+                            class="rounded-2xl shadow-xs border border-slate-200/90 p-4 space-y-3"
+                            style="background-color: ${cfg.rowBg}; color: ${cfg.rowText}; border-left: 5px solid ${cfg.borderLeft};"
+                        >
+                            <div class="flex items-start gap-3">
+                                <label class="pt-0.5 shrink-0 cursor-pointer" title="Marcar como leído">
+                                    <input
+                                        type="checkbox"
+                                        data-check-read="${escapeHtml(book.id)}"
+                                        class="tbr-read-check w-5 h-5 rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                        aria-label="Marcar ${escapeHtml(book.title)} como leído"
+                                    />
+                                </label>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <h3 class="font-bold text-[15px] leading-snug">${escapeHtml(book.title)}</h3>
+                                        <span class="text-xs font-semibold opacity-55 tabular-nums shrink-0">#${idx + 1}</span>
+                                    </div>
+                                    <p class="text-xs font-medium mt-0.5" style="color: ${cfg.subText};">${escapeHtml(book.author)}</p>
+                                    <div class="flex flex-wrap items-center gap-2 mt-2">
+                                        <span
+                                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-black/10"
+                                            style="background-color: ${seriesStyle.bg}; color: ${seriesStyle.text};"
+                                        >
+                                            ${escapeHtml(book.series || 'Independiente')}
+                                        </span>
+                                        <span class="text-xs font-semibold opacity-80 tabular-nums">${escapeHtml(book.pages)} págs.</span>
+                                        ${grText ? `<span class="text-xs font-semibold tabular-nums">${grText}</span>` : ''}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-black/5">
+                                <select
+                                    data-tbr-id="${escapeHtml(book.id)}"
+                                    class="tbr-priority-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none"
+                                    style="background-color: ${cfg.pillBg}; color: ${cfg.pillText}; border-color: ${cfg.pillBorder};"
+                                >
+                                    ${optionsHtml}
+                                </select>
+                                <div class="inline-flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        data-edit-tbr="${escapeHtml(book.id)}"
+                                        class="edit-tbr-btn p-2 rounded-xl bg-white/60 hover:bg-white border border-black/5 transition-colors cursor-pointer"
+                                        aria-label="Editar ${escapeHtml(book.title)}"
+                                    >✏️</button>
+                                    <button
+                                        type="button"
+                                        data-delete-tbr="${escapeHtml(book.id)}"
+                                        class="delete-tbr-btn p-2 rounded-xl bg-white/60 hover:bg-rose-100 border border-black/5 transition-colors cursor-pointer"
+                                        aria-label="Eliminar ${escapeHtml(book.title)}"
+                                    >🗑️</button>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+            }
+
+            const currentSortVal = `${tbrSort.key}:${tbrSort.dir}`;
+
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-4 sm:mb-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                        <div>
+                            <h2 class="text-base sm:text-lg font-bold text-slate-900">📚 TBR — Pendientes de lectura</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Al marcar <strong>Leído</strong>, el libro se sincroniza con su saga y entra automáticamente el siguiente heredando su prioridad.
+                            </p>
+                        </div>
+                        <button
+                            id="tbrAddBookBtn"
+                            type="button"
+                            class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 rounded-xl hover:bg-slate-800 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            + Añadir libro
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                        <div class="flex flex-wrap gap-2">${filtersHtml}</div>
+                        <div class="flex flex-wrap items-center justify-between w-full sm:w-auto gap-3">
+                            <div class="flex md:hidden items-center gap-1.5">
+                                <label for="mobileTbrSort" class="text-xs font-medium text-slate-500">Orden:</label>
+                                <select id="mobileTbrSort" class="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl py-1.5 px-2.5">
+                                    <option value="priority:asc" ${currentSortVal === 'priority:asc' ? 'selected' : ''}>Prioridad (Alta → Pausa)</option>
+                                    <option value="pages:desc" ${currentSortVal === 'pages:desc' ? 'selected' : ''}>Páginas (Mayor → Menor)</option>
+                                    <option value="pages:asc" ${currentSortVal === 'pages:asc' ? 'selected' : ''}>Páginas (Menor → Mayor)</option>
+                                    <option value="goodreads:desc" ${currentSortVal === 'goodreads:desc' ? 'selected' : ''}>Goodreads (Mejor nota)</option>
+                                    <option value="series:asc" ${currentSortVal === 'series:asc' ? 'selected' : ''}>Saga (A → Z)</option>
+                                    <option value="title:asc" ${currentSortVal === 'title:asc' ? 'selected' : ''}>Título (A → Z)</option>
+                                </select>
+                            </div>
+                            <span class="text-xs font-medium text-slate-500">Mostrando ${sortedBooks.length} de ${allBooks.length} libros</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Vista Tarjetas (iPhone / Móvil) -->
+                <div class="md:hidden space-y-3">
+                    ${mobileCardsHtml}
+                </div>
+
+                <!-- Vista Tabla (Tablet / Ordenador) -->
+                <div class="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600 select-none">
+                                    <th scope="col" class="py-3.5 pl-4 pr-2 w-12 text-center">Leído</th>
+                                    <th scope="col" class="py-3.5 px-2 w-10 text-center">#</th>
+                                    <th scope="col" data-sort="title" class="tbr-sort-th py-3.5 px-3 min-w-[200px] cursor-pointer hover:text-slate-900 hover:bg-slate-200/60">Libro ${getSortIndicator('title')}</th>
+                                    <th scope="col" data-sort="series" class="tbr-sort-th py-3.5 px-3 min-w-[140px] cursor-pointer hover:text-slate-900 hover:bg-slate-200/60">Saga / Trilogía ${getSortIndicator('series')}</th>
+                                    <th scope="col" data-sort="author" class="tbr-sort-th py-3.5 px-3 min-w-[130px] cursor-pointer hover:text-slate-900 hover:bg-slate-200/60">Autor ${getSortIndicator('author')}</th>
+                                    <th scope="col" data-sort="pages" class="tbr-sort-th py-3.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-900 hover:bg-slate-200/60">Páginas ${getSortIndicator('pages')}</th>
+                                    <th scope="col" data-sort="goodreads" class="tbr-sort-th py-3.5 px-3 text-right whitespace-nowrap cursor-pointer hover:text-slate-900 hover:bg-slate-200/60">Goodreads ${getSortIndicator('goodreads')}</th>
+                                    <th scope="col" data-sort="priority" class="tbr-sort-th py-3.5 px-3 text-right min-w-[125px] cursor-pointer hover:text-slate-900 hover:bg-slate-200/60">Prioridad ${getSortIndicator('priority')}</th>
+                                    <th scope="col" class="py-3.5 pl-2 pr-4 text-right min-w-[85px]">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200/70 text-sm">${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('tbrAddBookBtn').addEventListener('click', () => openBookModal('add', 'tbr'));
+
+            const mobileSortEl = document.getElementById('mobileTbrSort');
+            if (mobileSortEl) {
+                mobileSortEl.addEventListener('change', (e) => {
+                    const [key, dir] = e.target.value.split(':');
+                    tbrSort = { key, dir };
+                    renderTbrTab();
+                });
+            }
+// ... existing code ...
+            const colSpan = hasSubSagas ? 9 : 8;
+            let rowsHtml = '';
+            let mobileCardsHtml = '';
+            if (filteredBooks.length === 0) {
+                rowsHtml = `
+                    <tr>
+                        <td colspan="${colSpan}" class="py-12 px-4 text-center text-sm text-slate-500">
+                            No hay libros en esta vista. Usa «+ Añadir libro» para agregar títulos a esta lista.
+                        </td>
+                    </tr>
+                `;
+                mobileCardsHtml = `
+                    <div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-sm text-slate-500">
+                        No hay libros en esta vista. Usa «+ Añadir libro» para agregar títulos a esta lista.
+                    </div>
+                `;
+            } else {
+                rowsHtml = filteredBooks.map(book => {
+                    const isRead = book.status === 'leido';
+                    const isDropped = book.status === 'dropped';
+                    const inTbr = isSagaBookInTbr(book.id);
+
+                    let rowStyle = 'background-color: #FFFFFF; border-left: 4px solid transparent;';
+                    let selectClass = 'bg-slate-100 text-slate-700 border-slate-300 focus:ring-slate-400';
+                    if (isRead) {
+                        rowStyle = 'background-color: #ECFDF5; border-left: 4px solid #10B981;';
+                        selectClass = 'bg-emerald-100 text-emerald-900 border-emerald-300 focus:ring-emerald-500';
+                    } else if (isDropped) {
+                        rowStyle = 'background-color: #FFF1F2; border-left: 4px solid #F43F5E;';
+                        selectClass = 'bg-rose-100 text-rose-900 border-rose-300 focus:ring-rose-500';
+                    }
+
+                    const tagHtml = book.tag
+                        ? `<span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            book.tag.includes('Frank Herbert')
+                                ? 'bg-amber-100 text-amber-950 border border-amber-400'
+                                : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        }">${escapeHtml(book.tag)}</span>`
+                        : '';
+
+                    const subSagaCell = hasSubSagas ? `
+                        <td class="py-3.5 px-3 whitespace-nowrap">
+                            ${book.subSaga ? (() => {
+                                const subStyle = getSeriesBadgeStyle(book.subSaga, saga.id);
+                                return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-black/10" style="background-color: ${subStyle.bg}; color: ${subStyle.text};">${escapeHtml(book.subSaga)}</span>`;
+                            })() : '<span class="text-xs text-slate-400">—</span>'}
+                        </td>
+                    ` : '';
+
+                    const goodreadsCell = book.goodreads && book.goodreads !== '-'
+                        ? `<span class="inline-flex items-center gap-1"><span aria-hidden="true" class="text-amber-500">⭐</span><span>${escapeHtml(book.goodreads)}</span></span>`
+                        : `<span class="text-xs text-slate-400">—</span>`;
+
+                    const tbrBtnHtml = inTbr
+                        ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">✓ En TBR</span>`
+                        : `<button type="button" data-add-tbr="${escapeHtml(book.id)}" class="add-to-tbr-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-colors cursor-pointer">+ TBR</button>`;
+
+                    return `
+                        <tr style="${rowStyle}" class="hover:brightness-[0.98] transition-all">
+                            <td class="py-3.5 pl-4 pr-2 text-center font-semibold text-slate-500 tabular-nums w-12">
+                                ${escapeHtml(book.order)}
+                            </td>
+                            <td class="py-3.5 px-3">
+                                <span class="font-semibold text-slate-900 leading-snug ${isDropped ? 'line-through opacity-75' : ''}">${escapeHtml(book.title)}</span>
+                                ${tagHtml}
+                            </td>
+                            ${subSagaCell}
+                            <td class="py-3.5 px-3 text-slate-600 text-xs sm:text-sm">
+                                ${escapeHtml(book.author || saga.author || '—')}
+                            </td>
+                            <td class="py-3.5 px-3 text-right font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                                ${escapeHtml(book.pages)}
+                            </td>
+                            <td class="py-3.5 px-3 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                                ${goodreadsCell}
+                            </td>
+                            <td class="py-3.5 px-3 text-right whitespace-nowrap">
+                                <select
+                                    data-saga-book="${escapeHtml(book.id)}"
+                                    class="saga-book-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 ${selectClass}"
+                                >
+                                    <option value="no_leido" ${book.status === 'no_leido' ? 'selected' : ''}>No leído</option>
+                                    <option value="leido" ${book.status === 'leido' ? 'selected' : ''}>Leído</option>
+                                    <option value="dropped" ${book.status === 'dropped' ? 'selected' : ''}>Dropped</option>
+                                </select>
+                            </td>
+                            <td class="py-3.5 px-3 text-right whitespace-nowrap">
+                                ${tbrBtnHtml}
+                            </td>
+                            <td class="py-3.5 pl-2 pr-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        data-edit-book="${escapeHtml(book.id)}"
+                                        class="edit-saga-book-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-slate-900/10 transition-colors cursor-pointer"
+                                        title="Editar libro"
+                                        aria-label="Editar ${escapeHtml(book.title)}"
+                                    >✏️</button>
+                                    <button
+                                        type="button"
+                                        data-delete-book="${escapeHtml(book.id)}"
+                                        class="delete-saga-book-btn p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-rose-100/80 transition-colors cursor-pointer"
+                                        title="Eliminar libro de esta lista"
+                                        aria-label="Eliminar ${escapeHtml(book.title)}"
+                                    >🗑️</button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                mobileCardsHtml = filteredBooks.map(book => {
+                    const isRead = book.status === 'leido';
+                    const isDropped = book.status === 'dropped';
+                    const inTbr = isSagaBookInTbr(book.id);
+
+                    let cardStyle = 'background-color: #FFFFFF; border-left: 5px solid #CBD5E1;';
+                    let selectClass = 'bg-slate-100 text-slate-700 border-slate-300';
+                    if (isRead) {
+                        cardStyle = 'background-color: #ECFDF5; border-left: 5px solid #10B981;';
+                        selectClass = 'bg-emerald-100 text-emerald-900 border-emerald-300';
+                    } else if (isDropped) {
+                        cardStyle = 'background-color: #FFF1F2; border-left: 5px solid #F43F5E;';
+                        selectClass = 'bg-rose-100 text-rose-900 border-rose-300';
+                    }
+
+                    const subBadge = book.subSaga ? (() => {
+                        const subStyle = getSeriesBadgeStyle(book.subSaga, saga.id);
+                        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-black/10" style="background-color: ${subStyle.bg}; color: ${subStyle.text};">${escapeHtml(book.subSaga)}</span>`;
+                    })() : '';
+
+                    const tagBadge = book.tag
+                        ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">${escapeHtml(book.tag)}</span>`
+                        : '';
+
+                    const grText = book.goodreads && book.goodreads !== '-' ? `⭐ ${escapeHtml(book.goodreads)}` : '';
+
+                    const tbrBtnHtml = inTbr
+                        ? `<span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">✓ En TBR</span>`
+                        : `<button type="button" data-add-tbr="${escapeHtml(book.id)}" class="add-to-tbr-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 active:bg-slate-900 active:text-white cursor-pointer">+ TBR</button>`;
+
+                    return `
+                        <article class="rounded-2xl shadow-xs border border-slate-200/90 p-4 space-y-3" style="${cardStyle}">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-[15px] text-slate-900 leading-snug ${isDropped ? 'line-through opacity-75' : ''}">
+                                        <span class="text-slate-400 font-semibold mr-1 tabular-nums">#${escapeHtml(book.order)}</span>${escapeHtml(book.title)}
+                                    </h3>
+                                    <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(book.author || saga.author || '—')}</p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                ${subBadge}
+                                ${tagBadge}
+                                <span class="text-xs font-semibold text-slate-600 tabular-nums">${escapeHtml(book.pages)} págs.</span>
+                                ${grText ? `<span class="text-xs font-semibold text-slate-800 tabular-nums">${grText}</span>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-black/5">
+                                <div class="flex items-center gap-2">
+                                    <select
+                                        data-saga-book="${escapeHtml(book.id)}"
+                                        class="saga-book-select text-xs font-semibold rounded-full py-1.5 pl-3 pr-7 border cursor-pointer focus:outline-none ${selectClass}"
+                                    >
+                                        <option value="no_leido" ${book.status === 'no_leido' ? 'selected' : ''}>No leído</option>
+                                        <option value="leido" ${book.status === 'leido' ? 'selected' : ''}>Leído</option>
+                                        <option value="dropped" ${book.status === 'dropped' ? 'selected' : ''}>Dropped</option>
+                                    </select>
+                                    ${tbrBtnHtml}
+                                </div>
+                                <div class="inline-flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        data-edit-book="${escapeHtml(book.id)}"
+                                        class="edit-saga-book-btn p-2 rounded-xl bg-white/70 hover:bg-white border border-black/5 transition-colors cursor-pointer"
+                                        aria-label="Editar ${escapeHtml(book.title)}"
+                                    >✏️</button>
+                                    <button
+                                        type="button"
+                                        data-delete-book="${escapeHtml(book.id)}"
+                                        class="delete-saga-book-btn p-2 rounded-xl bg-white/70 hover:bg-rose-100 border border-black/5 transition-colors cursor-pointer"
+                                        aria-label="Eliminar ${escapeHtml(book.title)}"
+                                    >🗑️</button>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+            }
+
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-4 sm:mb-5">
+<!-- ... existing code ... -->
+                    <!-- Filtros -->
+                    <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2">${statusBtnsHtml}</div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            ${subSagaFilterHtml}
+                            <span class="text-xs text-slate-500">Mostrando ${filteredBooks.length} de ${totalBooks}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Vista Tarjetas (iPhone / Móvil) -->
+                <div class="md:hidden space-y-3">
+                    ${mobileCardsHtml}
+                </div>
+
+                <!-- Vista Tabla (Tablet / Ordenador) -->
+                <div class="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                                    <th scope="col" class="py-3.5 pl-4 pr-2 w-12 text-center">#</th>
+                                    <th scope="col" class="py-3.5 px-3 min-w-[210px]">Libro</th>
+                                    ${hasSubSagas ? '<th scope="col" class="py-3.5 px-3 min-w-[140px]">Sub-saga</th>' : ''}
+                                    <th scope="col" class="py-3.5 px-3 min-w-[130px]">Autor</th>
+                                    <th scope="col" class="py-3.5 px-3 text-right whitespace-nowrap">Páginas</th>
+                                    <th scope="col" class="py-3.5 px-3 text-right whitespace-nowrap">Goodreads</th>
+                                    <th scope="col" class="py-3.5 px-3 text-right min-w-[125px]">Estado</th>
+                                    <th scope="col" class="py-3.5 px-3 text-right min-w-[95px]">TBR</th>
+                                    <th scope="col" class="py-3.5 pl-2 pr-4 text-right min-w-[85px]">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200/70 text-sm">${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+// ... existing code ...
+        /**
+         * =========================================================================
+         * 11. SOPORTE PWA PARA IPHONE (ICONO DINÁMICO + MANIFEST)
+         * =========================================================================
+         */
+        function initPwaSupport() {
+            try {
+                // Genera un icono PNG de 180x180 para la pantalla de inicio de iPhone
+                const canvas = document.createElement('canvas');
+                canvas.width = 180;
+                canvas.height = 180;
+                const ctx = canvas.getContext('2d');
+
+                // Fondo degradado oscuro elegante
+                const grad = ctx.createLinearGradient(0, 0, 180, 180);
+                grad.addColorStop(0, '#0F172A');
+                grad.addColorStop(1, '#1E293B');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 180, 180);
+
+                // Libro estilizado en el centro
+                ctx.fillStyle = '#F8FAFC';
+                ctx.beginPath();
+                ctx.roundRect(42, 34, 96, 112, 14);
+                ctx.fill();
+
+                // Lomo azul índigo
+                ctx.fillStyle = '#3B82F6';
+                ctx.beginPath();
+                ctx.roundRect(42, 34, 22, 112, [14, 0, 0, 14]);
+                ctx.fill();
+
+                // Marcapáginas dorado
+                ctx.fillStyle = '#F59E0B';
+                ctx.beginPath();
+                ctx.moveTo(104, 34);
+                ctx.lineTo(122, 34);
+                ctx.lineTo(122, 82);
+                ctx.lineTo(113, 72);
+                ctx.lineTo(104, 82);
+                ctx.closePath();
+                ctx.fill();
+
+                // Líneas decorativas en la portada
+                ctx.fillStyle = '#CBD5E1';
+                ctx.fillRect(74, 96, 48, 7);
+                ctx.fillRect(74, 112, 34, 7);
+
+                const iconUrl = canvas.toDataURL('image/png');
+                const appleIcon = document.getElementById('appleTouchIcon');
+                const favIcon = document.getElementById('faviconIcon');
+                if (appleIcon) appleIcon.href = iconUrl;
+                if (favIcon) favIcon.href = iconUrl;
+
+                // Manifest dinámico para modo app independiente
+                const manifest = {
+                    name: 'Mi Biblioteca — TBR y Sagas',
+                    short_name: 'Mi Biblioteca',
+                    start_url: '.',
+                    display: 'standalone',
+                    background_color: '#F8FAFC',
+                    theme_color: '#F8FAFC',
+                    icons: [{ src: iconUrl, sizes: '180x180', type: 'image/png' }]
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                const manifestLink = document.getElementById('pwaManifest');
+                if (manifestLink) manifestLink.href = URL.createObjectURL(manifestBlob);
+            } catch (e) {
+                // Ignorar si canvas no está disponible
+            }
+        }
+
+        /**
+         * =========================================================================
+         * 12. EVENTOS GLOBALES E INICIALIZACIÓN
+         * =========================================================================
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            initPwaSupport();
+            loadState();
+            renderActiveTab();
+// ... existing code ...
+            document.getElementById('confirmResetBtn').addEventListener('click', () => {
+                appState = {
+                    version: 5,
+                    tbrBooks: createDefaultTbrBooks(),
+                    sagas: createDefaultSagas(),
+                    customBadgeColors: createDefaultCustomBadgeColors()
+                };
+                saveState();
+                activeTab = 'tbr';
+// ... existing code ...
